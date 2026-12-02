@@ -53,6 +53,8 @@ export function Toolbar({
       <button className="btn" onClick={onUndo} disabled={!canUndo}>↶ Undo</button>
       <button className="btn" onClick={onRedo} disabled={!canRedo}>↷ Redo</button>
       <select className="btn" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+        <option value={1}>1x</option>
+        <option value={4}>4x</option>
         <option value={8}>8x</option>
         <option value={12}>12x</option>
         <option value={16}>16x</option>

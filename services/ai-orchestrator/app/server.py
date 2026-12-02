@@ -40,11 +40,29 @@ class OrchestratorHandler(BaseHTTPRequestHandler):
                 data = json.loads(raw or "{}")
                 prompt = str(data.get("prompt", "64x64 orange cat"))
                 res = _PIPELINE.run(prompt)
+                frames = [res.refined_document]
+                lower_p = prompt.lower()
+                if any(k in lower_p for k in ["walk", "run", "anim", "걷", "뛰", "애니"]):
+                    import copy
+                    # Generate a 4-frame subtle bounce/stride animation cycle
+                    for dy in (-2, 0, -2):
+                        f_doc = copy.deepcopy(res.refined_document)
+                        for layer in f_doc.get("layers", []):
+                            shifted = {}
+                            for key, col in layer.get("pixels", {}).items():
+                                xs, ys = key.split(",")
+                                nx, ny = int(xs), int(ys) + dy
+                                if 0 <= ny < f_doc["height"]:
+                                    shifted[f"{nx},{ny}"] = col
+                            layer["pixels"] = shifted
+                        frames.append(f_doc)
+
                 self._send_json(
                     200,
                     {
                         "pngBase64": base64.b64encode(res.refined_png_bytes).decode("ascii"),
                         "document": res.refined_document,
+                        "frames": frames,
                         "pqs": asdict(res.pqs),
                         "preservationVerified": res.preservation_verified,
                     },

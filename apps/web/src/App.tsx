@@ -16,11 +16,14 @@ export function App() {
   const [prompt, setPrompt] = useState('64x64 orange lion');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quantizeImport, setQuantizeImport] = useState(false);
 
   const [frames, setFrames] = useState<PixelEngine[]>(
     () => [new PixelEngine({ width: 64, height: 64, palette: DEFAULT_PALETTE })]
   );
   const [activeFrameIdx, setActiveFrameIdx] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [onionSkin, setOnionSkin] = useState(false);
   const engine = frames[activeFrameIdx] ?? frames[0];
   const setEngine = (next: PixelEngine) => {
     setFrames((prev) => prev.map((f, idx) => (idx === activeFrameIdx ? next : f)));
@@ -61,8 +64,32 @@ export function App() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
+
+    if (onionSkin && !isPlaying && activeFrameIdx > 0) {
+      const prevFrame = frames[activeFrameIdx - 1];
+      if (prevFrame) {
+        const prevRgba = prevFrame.renderRGBA();
+        const prevOff = document.createElement('canvas');
+        prevOff.width = doc.width;
+        prevOff.height = doc.height;
+        prevOff.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(prevRgba), doc.width, doc.height), 0, 0);
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.drawImage(prevOff, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+    }
+
     ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
   });
+
+  useEffect(() => {
+    if (!isPlaying || frames.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveFrameIdx((idx) => (idx + 1) % frames.length);
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, frames.length]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -214,23 +241,27 @@ export function App() {
       });
       if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
       const data = await resp.json();
-      const docW = Number(data.document?.width ?? 64);
-      const docH = Number(data.document?.height ?? 64);
-      const nextEngine = new PixelEngine({ width: docW, height: docH, palette: DEFAULT_PALETTE });
-      const layers = data.document?.layers ?? [];
-      for (const layer of layers) {
-        for (const [key, color] of Object.entries(layer.pixels ?? {})) {
-          const [x, y] = key.split(',').map(Number);
-          nextEngine.execute({
-            commandId: `ai_${Date.now()}_${x}_${y}`,
-            timestamp: new Date().toISOString(),
-            layer: layer.name,
-            action: 'set_pixel',
-            params: { x, y, color: String(color) },
-          });
+      const docList = Array.isArray(data.frames) && data.frames.length > 0 ? data.frames : [data.document];
+      const nextFrames: PixelEngine[] = docList.map((targetDoc: any) => {
+        const docW = Number(targetDoc?.width ?? 64);
+        const docH = Number(targetDoc?.height ?? 64);
+        const eng = new PixelEngine({ width: docW, height: docH, palette: DEFAULT_PALETTE });
+        for (const layer of targetDoc?.layers ?? []) {
+          for (const [key, color] of Object.entries(layer.pixels ?? {})) {
+            const [x, y] = key.split(',').map(Number);
+            eng.execute({
+              commandId: `ai_${Date.now()}_${x}_${y}`,
+              timestamp: new Date().toISOString(),
+              layer: layer.name,
+              action: 'set_pixel',
+              params: { x, y, color: String(color) },
+            });
+          }
         }
-      }
-      setEngine(nextEngine);
+        return eng;
+      });
+      setFrames(nextFrames);
+      setActiveFrameIdx(0);
       refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to connect to AI Orchestrator (127.0.0.1:8000)');
@@ -255,12 +286,48 @@ export function App() {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
-      const nextEngine = new PixelEngine({ width: w, height: h, palette: doc.palette });
+      let palette = doc.palette;
+      let nearestHex = (r: number, g: number, b: number) =>
+        `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase();
+
+      if (quantizeImport) {
+        const buckets = new Map<string, { r: number; g: number; b: number; count: number }>();
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 128) continue;
+          const key = `${(data[i] >> 4) << 4},${(data[i + 1] >> 4) << 4},${(data[i + 2] >> 4) << 4}`;
+          const prev = buckets.get(key);
+          if (prev) {
+            prev.r += data[i]; prev.g += data[i + 1]; prev.b += data[i + 2]; prev.count += 1;
+          } else {
+            buckets.set(key, { r: data[i], g: data[i + 1], b: data[i + 2], count: 1 });
+          }
+        }
+        const top24 = Array.from(buckets.values()).sort((a, b) => b.count - a.count).slice(0, 24).map((b) => {
+          const r = Math.round(b.r / b.count);
+          const g = Math.round(b.g / b.count);
+          const bl = Math.round(b.b / b.count);
+          return { hex: `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bl.toString(16).padStart(2, '0')}`.toUpperCase(), r, g, b: bl };
+        });
+        if (top24.length > 0) {
+          palette = top24.map((p) => p.hex);
+          nearestHex = (r, g, b) => {
+            let best = top24[0].hex;
+            let minD = Infinity;
+            for (const p of top24) {
+              const d = (r - p.r) ** 2 + (g - p.g) ** 2 + (b - p.b) ** 2;
+              if (d < minD) { minD = d; best = p.hex; }
+            }
+            return best;
+          };
+        }
+      }
+
+      const nextEngine = new PixelEngine({ width: w, height: h, palette });
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4;
           if (data[i + 3] < 128) continue;
-          const hex = `#${data[i].toString(16).padStart(2, '0')}${data[i + 1].toString(16).padStart(2, '0')}${data[i + 2].toString(16).padStart(2, '0')}`.toUpperCase();
+          const hex = nearestHex(data[i], data[i + 1], data[i + 2]);
           nextEngine.execute({
             commandId: `img_${Date.now()}_${x}_${y}`,
             timestamp: new Date().toISOString(),
@@ -366,6 +433,14 @@ export function App() {
           </button>
         </div>
         <div className="studio-actions">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#94a3b8', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={quantizeImport}
+              onChange={(e) => setQuantizeImport(e.target.checked)}
+            />
+            24c
+          </label>
           <label className="btn">
             🖼️ Import Image
             <input type="file" accept="image/*" onChange={handleImportImage} style={{ display: 'none' }} />
@@ -468,6 +543,29 @@ export function App() {
               }}
             >
               📋 Duplicate
+            </button>
+            <button
+              className={`btn ${isPlaying ? 'btn-active' : ''}`}
+              onClick={() => setIsPlaying((p) => !p)}
+              disabled={frames.length <= 1}
+            >
+              {isPlaying ? '⏸ Stop' : '▶ Play'}
+            </button>
+            <button
+              className={`btn ${onionSkin ? 'btn-active' : ''}`}
+              onClick={() => setOnionSkin((o) => !o)}
+            >
+              🧅 Onion
+            </button>
+            <button
+              className="btn"
+              disabled={frames.length <= 1}
+              onClick={() => {
+                setFrames((prev) => prev.filter((_, i) => i !== activeFrameIdx));
+                setActiveFrameIdx((idx) => Math.max(0, idx - 1));
+              }}
+            >
+              🗑️ Del
             </button>
           </div>
         </main>
