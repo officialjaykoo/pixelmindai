@@ -13,7 +13,7 @@ const PALETTE_PRESETS: Record<string, string[]> = Object.fromEntries(
 const DEFAULT_PALETTE = PALETTE_PRESETS['Sweetie 16'] ?? Object.values(PALETTE_PRESETS)[0] ?? ['#1A1C2C', '#FFFFFF'];
 
 export function App() {
-  const [prompt, setPrompt] = useState('64x64 orange lion');
+  const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quantizeImport, setQuantizeImport] = useState(false);
@@ -403,14 +403,29 @@ export function App() {
   };
 
   const downloadSpriteSheet = () => {
-    const sheet = exportSpriteSheet(frames);
-    const blob = new Blob([new Uint8Array(sheet.png)], { type: 'image/png' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${doc.id}_sheet.png`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (frames.length === 0) return;
+    const fw = doc.width;
+    const fh = doc.height;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = fw * frames.length;
+    offscreen.height = fh;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return;
+
+    for (let f = 0; f < frames.length; f++) {
+      const rgba = frames[f].renderRGBA();
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), fw, fh), f * fw, 0);
+    }
+
+    offscreen.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${doc.id}_sheet.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
   };
 
   const downloadJSON = () => {

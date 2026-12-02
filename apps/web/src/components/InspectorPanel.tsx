@@ -42,7 +42,6 @@ export function InspectorPanel({
   return (
     <aside className="studio-inspector">
       <section>
-        <div className="panel-title">🎨 Palette</div>
         <select
           className="btn"
           value={selectedPreset}
@@ -104,7 +103,6 @@ export function InspectorPanel({
       </section>
 
       <section>
-        <div className="panel-title">📑 Layers</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {layers.map((l) => (
             <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -126,9 +124,8 @@ export function InspectorPanel({
       </section>
 
       <section>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div className="panel-title" style={{ margin: 0 }}>📜 History ({history.length})</div>
-          {history.length > 0 && (
+        {history.length > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
             <button
               className="btn"
               style={{ padding: '2px 6px', fontSize: 11 }}
@@ -137,8 +134,8 @@ export function InspectorPanel({
             >
               ×
             </button>
-          )}
-        </div>
+          </div>
+        )}
         <div style={{ maxHeight: 150, overflowY: 'auto', fontSize: 11, background: '#0f1117', padding: 8, borderRadius: 6, border: '1px solid #262b38' }}>
           {history.length === 0 ? (
             <span style={{ color: '#64748b' }}>No actions yet</span>

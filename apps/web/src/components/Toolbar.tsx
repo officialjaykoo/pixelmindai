@@ -38,7 +38,6 @@ export function Toolbar({
 
   return (
     <aside className="studio-toolbar">
-      <div className="panel-title">Tools</div>
       <button className={`btn ${tool === 'draw' ? 'btn-active' : ''}`} onClick={() => selectTool('draw')}>✏️ Draw</button>
       <button className={`btn ${tool === 'line' ? 'btn-active' : ''}`} onClick={() => selectTool('line')}>╱ Line</button>
       <button className={`btn ${tool === 'rect' ? 'btn-active' : ''}`} onClick={() => selectTool('rect')}>▢ Rect</button>
