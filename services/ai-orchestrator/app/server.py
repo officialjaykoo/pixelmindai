@@ -1,0 +1,60 @@
+import base64
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from .engines.pipeline import AutonomousPixelPipeline
+
+_PIPELINE = AutonomousPixelPipeline()
+
+
+class OrchestratorHandler(BaseHTTPRequestHandler):
+    """Lightweight HTTP JSON bridge for apps/web."""
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if self.path == "/api/health":
+            self._send_json(200, {"status": "ok", "service": "pixelmind-orchestrator"})
+            return
+        self._send_json(404, {"error": "Not found"})
+
+    def do_POST(self) -> None:
+        if self.path == "/api/generate":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8")
+            data = json.loads(raw or "{}")
+            prompt = str(data.get("prompt", "32x32 orange cat"))
+            res = _PIPELINE.run(prompt)
+            self._send_json(
+                200,
+                {
+                    "pngBase64": base64.b64encode(res.refined_png_bytes).decode("ascii"),
+                    "document": res.refined_document,
+                    "pqs": res.pqs.__dict__,
+                    "preservationVerified": res.preservation_verified,
+                },
+            )
+            return
+        self._send_json(404, {"error": "Not found"})
+
+
+def run_server(host: str = "127.0.0.1", port: int = 8000) -> None:
+    server = HTTPServer((host, port), OrchestratorHandler)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    run_server()

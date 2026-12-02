@@ -1,0 +1,476 @@
+import { useEffect, useRef, useState } from 'react';
+import { PixelEngine, exportAnimatedGIF, exportSpriteSheet } from '@pixelmind/pixel-engine';
+import lospecData from './lospec_palettes.json';
+import { Toolbar, type ToolType } from './components/Toolbar';
+import { InspectorPanel } from './components/InspectorPanel';
+import './App.css';
+
+const PALETTE_PRESETS: Record<string, string[]> = Object.fromEntries(
+  Object.entries(lospecData as Record<string, { title: string; colors: string[] }>).map(
+    ([, v]) => [v.title, v.colors]
+  )
+);
+const DEFAULT_PALETTE = PALETTE_PRESETS['Sweetie 16'] ?? Object.values(PALETTE_PRESETS)[0] ?? ['#1A1C2C', '#FFFFFF'];
+
+export function App() {
+  const [prompt, setPrompt] = useState('64x64 orange lion');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [frames, setFrames] = useState<PixelEngine[]>(
+    () => [new PixelEngine({ width: 64, height: 64, palette: DEFAULT_PALETTE })]
+  );
+  const [activeFrameIdx, setActiveFrameIdx] = useState(0);
+  const engine = frames[activeFrameIdx] ?? frames[0];
+  const setEngine = (next: PixelEngine) => {
+    setFrames((prev) => prev.map((f, idx) => (idx === activeFrameIdx ? next : f)));
+  };
+
+  const [, setTick] = useState(0);
+  const [zoom, setZoom] = useState(8);
+  const [showGrid, setShowGrid] = useState(true);
+  const [activeLayer, setActiveLayer] = useState('Details');
+  const [activeColor, setActiveColor] = useState('#1A1C2C');
+  const [customColor, setCustomColor] = useState('#FF6B6B');
+  const [selectedPreset, setSelectedPreset] = useState('Sweetie 16');
+  const [userColors, setUserColors] = useState<string[]>([]);
+  const [tool, setTool] = useState<ToolType>('draw');
+  const [mirrorX, setMirrorX] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [shapeStart, setShapeStart] = useState<{ x: number; y: number } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const doc = engine.getDocument();
+  const history = engine.getActionHistory();
+
+  const refresh = () => setTick((t) => t + 1);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rgba = engine.renderRGBA();
+    const imgData = new ImageData(new Uint8ClampedArray(rgba), doc.width, doc.height);
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = doc.width;
+    offscreen.height = doc.height;
+    offscreen.getContext('2d')!.putImageData(imgData, 0, 0);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) engine.redo();
+        else engine.undo();
+        refresh();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        engine.redo();
+        refresh();
+        return;
+      }
+
+      switch (e.key.toLowerCase()) {
+        case 'b': setTool('draw'); setShapeStart(null); break;
+        case 'l': setTool('line'); setShapeStart(null); break;
+        case 'r': setTool('rect'); setShapeStart(null); break;
+        case 'g': setTool('fill'); setShapeStart(null); break;
+        case 'i': setTool('pick'); setShapeStart(null); break;
+        case 'e': setTool('erase'); setShapeStart(null); break;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [engine]);
+
+  const paintAtEvent = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rect.left) / zoom);
+    const y = Math.floor((e.clientY - rect.top) / zoom);
+    if (x < 0 || x >= doc.width || y < 0 || y >= doc.height) return;
+
+    if (tool === 'pick') {
+      for (let i = doc.layers.length - 1; i >= 0; i--) {
+        const l = doc.layers[i];
+        if (!l.visible) continue;
+        const c = l.pixels[`${x},${y}`];
+        if (c) {
+          setActiveColor(c.slice(0, 7));
+          setTool('draw');
+          return;
+        }
+      }
+      return;
+    }
+
+    if (tool === 'line' || tool === 'rect') {
+      if (!shapeStart) {
+        setShapeStart({ x, y });
+        return;
+      }
+      if (tool === 'line') {
+        engine.execute({
+          commandId: `ui_line_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          layer: activeLayer,
+          action: 'draw_line',
+          params: { x0: shapeStart.x, y0: shapeStart.y, x1: x, y1: y, color: activeColor },
+        });
+      } else {
+        const rx = Math.min(shapeStart.x, x);
+        const ry = Math.min(shapeStart.y, y);
+        const rw = Math.abs(x - shapeStart.x) + 1;
+        const rh = Math.abs(y - shapeStart.y) + 1;
+        engine.execute({
+          commandId: `ui_rect_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          layer: activeLayer,
+          action: 'draw_rect',
+          params: { x: rx, y: ry, width: rw, height: rh, filled: false, color: activeColor },
+        });
+      }
+      setShapeStart(null);
+      refresh();
+      return;
+    }
+
+    if (tool === 'fill') {
+      engine.execute({
+        commandId: `ui_fill_${Date.now()}_${x}_${y}`,
+        timestamp: new Date().toISOString(),
+        layer: activeLayer,
+        action: 'flood_fill',
+        params: { x, y, color: activeColor },
+      });
+      refresh();
+      return;
+    }
+
+    const action = tool === 'draw' ? 'set_pixel' : 'erase_pixel';
+    const params = tool === 'draw' ? { x, y, color: activeColor } : { x, y };
+    engine.execute({
+      commandId: `ui_${Date.now()}_${x}_${y}`,
+      timestamp: new Date().toISOString(),
+      layer: activeLayer,
+      action,
+      params,
+    });
+
+    if (mirrorX) {
+      const mx = doc.width - 1 - x;
+      if (mx !== x) {
+        engine.execute({
+          commandId: `ui_m_${Date.now()}_${mx}_${y}`,
+          timestamp: new Date().toISOString(),
+          layer: activeLayer,
+          action,
+          params: tool === 'draw' ? { x: mx, y, color: activeColor } : { x: mx, y },
+        });
+      }
+    }
+    refresh();
+  };
+
+  const downloadPNG = () => {
+    const rgba = engine.renderRGBA();
+    const offscreen = document.createElement('canvas');
+    offscreen.width = doc.width;
+    offscreen.height = doc.height;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), doc.width, doc.height), 0, 0);
+    offscreen.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${doc.id}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+  };
+
+  const handleGenerate = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await fetch('http://127.0.0.1:8000/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      });
+      if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
+      const data = await resp.json();
+      const docW = Number(data.document?.width ?? 64);
+      const docH = Number(data.document?.height ?? 64);
+      const nextEngine = new PixelEngine({ width: docW, height: docH, palette: DEFAULT_PALETTE });
+      const layers = data.document?.layers ?? [];
+      for (const layer of layers) {
+        for (const [key, color] of Object.entries(layer.pixels ?? {})) {
+          const [x, y] = key.split(',').map(Number);
+          nextEngine.execute({
+            commandId: `ai_${Date.now()}_${x}_${y}`,
+            timestamp: new Date().toISOString(),
+            layer: layer.name,
+            action: 'set_pixel',
+            params: { x, y, color: String(color) },
+          });
+        }
+      }
+      setEngine(nextEngine);
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to connect to AI Orchestrator (127.0.0.1:8000)');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const targetDoc = parsed.document ?? parsed;
+        const w = Number(targetDoc.width ?? 64);
+        const h = Number(targetDoc.height ?? 64);
+        const nextEngine = new PixelEngine({
+          width: w,
+          height: h,
+          palette: targetDoc.palette ?? DEFAULT_PALETTE,
+        });
+        for (const layer of targetDoc.layers ?? []) {
+          for (const [key, color] of Object.entries(layer.pixels ?? {})) {
+            const [x, y] = key.split(',').map(Number);
+            nextEngine.execute({
+              commandId: `import_${Date.now()}_${x}_${y}`,
+              timestamp: new Date().toISOString(),
+              layer: layer.name,
+              action: 'set_pixel',
+              params: { x, y, color: String(color) },
+            });
+          }
+        }
+        setEngine(nextEngine);
+        setError(null);
+        refresh();
+      } catch {
+        setError('Invalid PixelDocument JSON file');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const downloadGIF = () => {
+    const gifBytes = exportAnimatedGIF(frames, 150);
+    const blob = new Blob([new Uint8Array(gifBytes)], { type: 'image/gif' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${doc.id}.gif`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadSpriteSheet = () => {
+    const sheet = exportSpriteSheet(frames);
+    const blob = new Blob([new Uint8Array(sheet.png)], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${doc.id}_sheet.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadJSON = () => {
+    const blob = new Blob([JSON.stringify({ document: doc, actionHistory: history }, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${doc.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="studio-root">
+      <header className="studio-header">
+        <div className="studio-brand">🎨 PixelMind AI ({doc.width}×{doc.height})</div>
+        <div className="studio-prompt">
+          <input
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="Describe pixel art (e.g. 64x64 orange lion)"
+          />
+          <button className="btn btn-primary" onClick={handleGenerate} disabled={loading}>
+            {loading ? '⏳ Generating...' : '✨ Generate'}
+          </button>
+        </div>
+        <div className="studio-actions">
+          <label className="btn">
+            📂 Import JSON
+            <input type="file" accept=".json" onChange={handleImportJSON} style={{ display: 'none' }} />
+          </label>
+          <button className="btn" onClick={downloadPNG}>🖼️ PNG</button>
+          <button className="btn" onClick={downloadGIF}>🎞️ GIF</button>
+          <button className="btn" onClick={downloadSpriteSheet}>🧩 Sheet</button>
+          <button className="btn" onClick={downloadJSON}>💾 JSON</button>
+        </div>
+      </header>
+
+      {error && (
+        <div style={{ background: '#7f1d1d', color: '#fecaca', padding: '6px 16px', fontSize: 12 }}>
+          {error}
+        </div>
+      )}
+
+      <div className="studio-body">
+        <Toolbar
+          tool={tool}
+          setTool={setTool}
+          clearShapeStart={() => setShapeStart(null)}
+          mirrorX={mirrorX}
+          toggleMirror={() => setMirrorX((m) => !m)}
+          showGrid={showGrid}
+          toggleGrid={() => setShowGrid((g) => !g)}
+          canUndo={engine.canUndo()}
+          canRedo={engine.canRedo()}
+          onUndo={() => { engine.undo(); refresh(); }}
+          onRedo={() => { engine.redo(); refresh(); }}
+          zoom={zoom}
+          setZoom={setZoom}
+        />
+
+        <main className="studio-center">
+          <canvas
+            ref={canvasRef}
+            width={doc.width * zoom}
+            height={doc.height * zoom}
+            onMouseDown={(e) => {
+              if (tool === 'draw' || tool === 'erase') setIsDrawing(true);
+              paintAtEvent(e);
+            }}
+            onMouseMove={(e) => { if (isDrawing) paintAtEvent(e); }}
+            onMouseUp={() => setIsDrawing(false)}
+            onMouseLeave={() => setIsDrawing(false)}
+            style={{
+              border: '1px solid #334155',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+              background: showGrid
+                ? 'repeating-conic-gradient(#ffffff 0% 25%, #dcdcdc 0% 50%) 50% / 16px 16px'
+                : '#ffffff',
+              cursor: 'crosshair',
+            }}
+          />
+
+          <div className="studio-timeline">
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>🎞️ Frames ({frames.length})</span>
+            {frames.map((_, idx) => (
+              <button
+                key={idx}
+                className={`btn ${idx === activeFrameIdx ? 'btn-active' : ''}`}
+                onClick={() => setActiveFrameIdx(idx)}
+              >
+                #{idx + 1}
+              </button>
+            ))}
+            <button
+              className="btn"
+              onClick={() => {
+                const next = new PixelEngine({ width: doc.width, height: doc.height, palette: doc.palette });
+                setFrames((prev) => [...prev, next]);
+                setActiveFrameIdx(frames.length);
+              }}
+            >
+              ➕ Frame
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                const clone = new PixelEngine({ width: doc.width, height: doc.height, palette: doc.palette });
+                for (const layer of doc.layers) {
+                  for (const [key, color] of Object.entries(layer.pixels)) {
+                    const [x, y] = key.split(',').map(Number);
+                    clone.execute({
+                      commandId: `dup_${Date.now()}_${x}_${y}`,
+                      timestamp: new Date().toISOString(),
+                      layer: layer.name,
+                      action: 'set_pixel',
+                      params: { x, y, color },
+                    });
+                  }
+                }
+                setFrames((prev) => [...prev, clone]);
+                setActiveFrameIdx(frames.length);
+              }}
+            >
+              📋 Duplicate
+            </button>
+          </div>
+        </main>
+
+        <InspectorPanel
+          presets={PALETTE_PRESETS}
+          selectedPreset={selectedPreset}
+          onSelectPreset={(name) => {
+            setSelectedPreset(name);
+            const colors = PALETTE_PRESETS[name] ?? DEFAULT_PALETTE;
+            setActiveColor(colors[0]);
+            refresh();
+          }}
+          customColor={customColor}
+          setCustomColor={setCustomColor}
+          onAddCustomColor={() => {
+            const norm = engine.addPaletteColor(customColor);
+            setUserColors((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
+            setActiveColor(norm);
+            refresh();
+          }}
+          userColors={userColors}
+          activeColor={activeColor}
+          setActiveColor={setActiveColor}
+          layers={doc.layers}
+          activeLayer={activeLayer}
+          setActiveLayer={setActiveLayer}
+          onToggleLayer={(id, visible) => {
+            engine.setLayerVisibility(id, visible);
+            refresh();
+          }}
+          history={history}
+          onClearHistory={() => {
+            while (engine.canUndo()) engine.undo();
+            refresh();
+          }}
+          onRemoveHistoryItem={(idx) => {
+            const nextHistory = history.filter((_, i) => i !== idx);
+            const rebuilt = new PixelEngine({ width: doc.width, height: doc.height, palette: doc.palette });
+            for (const c of nextHistory) rebuilt.execute(c);
+            setEngine(rebuilt);
+            refresh();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default App;

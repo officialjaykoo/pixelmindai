@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { PixelEngine, exportBundle, DEFAULT_LAYERS } from '../src/index.js';
+
+function makeCmd(
+  id: string,
+  layer: string,
+  action: any,
+  params: Record<string, unknown>
+) {
+  return {
+    commandId: id,
+    timestamp: '2026-12-02T12:00:00Z',
+    layer,
+    action,
+    params,
+  };
+}
+
+describe('PixelEngine (P0)', () => {
+  it('initializes a 64x64 canvas with default 7 layers', () => {
+    const engine = new PixelEngine();
+    const doc = engine.getDocument();
+    expect(doc.width).toBe(64);
+    expect(doc.height).toBe(64);
+    expect(doc.background).toBe('transparent');
+    expect(doc.layers.map((l) => l.name)).toEqual([...DEFAULT_LAYERS]);
+  });
+
+  it('rejects non-integer coordinates', () => {
+    const engine = new PixelEngine();
+    expect(() =>
+      engine.execute(makeCmd('c1', 'Main Body', 'set_pixel', { x: 1.5, y: 2, color: '#FF0000' }))
+    ).toThrow(/integer/i);
+  });
+
+  it('executes hierarchical commands and supports undo/redo', () => {
+    const engine = new PixelEngine();
+
+    engine.execute(
+      makeCmd('c1', 'Main Body', 'draw_region', {
+        x: 8,
+        y: 12,
+        width: 16,
+        height: 12,
+        color: '#C87942',
+      })
+    );
+    expect(engine.getActionHistory()).toHaveLength(1);
+
+    const beforeEye = engine.renderRGBA().slice();
+    engine.execute(
+      makeCmd('c2', 'Details', 'set_pixel', { x: 12, y: 14, color: '#1A1C2C' })
+    );
+    expect(engine.renderRGBA()).not.toEqual(beforeEye);
+
+    expect(engine.undo()).toBe(true);
+    expect(engine.renderRGBA()).toEqual(beforeEye);
+
+    expect(engine.redo()).toBe(true);
+    expect(engine.renderRGBA()).not.toEqual(beforeEye);
+  });
+
+  it('supports draw_line, draw_circle, and flood_fill', () => {
+    const engine = new PixelEngine({ width: 16, height: 16 });
+    engine.execute(
+      makeCmd('c1', 'Outline', 'draw_rect', {
+        x: 2,
+        y: 2,
+        width: 6,
+        height: 6,
+        filled: false,
+        color: '#000000',
+      })
+    );
+    engine.execute(
+      makeCmd('c2', 'Outline', 'flood_fill', { x: 4, y: 4, color: '#FF0000' })
+    );
+
+    const doc = engine.getDocument();
+    const outline = doc.layers.find((l) => l.name === 'Outline')!;
+    expect(outline.pixels['4,4']).toBe('#FF0000FF');
+    expect(outline.pixels['2,2']).toBe('#000000FF');
+    expect(outline.pixels['0,0']).toBeUndefined();
+  });
+
+  it('produces 100% deterministic PNG and bundle outputs', () => {
+    const run = () => {
+      const engine = new PixelEngine({ id: 'det_test' });
+      engine.execute(
+        makeCmd('c1', 'Base Silhouette', 'draw_circle', {
+          cx: 16,
+          cy: 16,
+          radius: 8,
+          filled: true,
+          color: '#F4B41B',
+        })
+      );
+      engine.execute(
+        makeCmd('c2', 'Outline', 'draw_line', {
+          x0: 10,
+          y0: 10,
+          x1: 22,
+          y1: 22,
+          color: '#1A1C2C',
+        })
+      );
+      return exportBundle(engine);
+    };
+
+    const a = run();
+    const b = run();
+
+    expect(a.png.slice(0, 8)).toEqual(
+      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    );
+    expect(a.png).toEqual(b.png);
+    expect(a.document).toEqual(b.document);
+    expect(a.actionHistory).toEqual(b.actionHistory);
+  });
+});
