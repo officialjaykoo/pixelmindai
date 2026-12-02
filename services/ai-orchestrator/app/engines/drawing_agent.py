@@ -22,6 +22,33 @@ class AIDrawingAgent:
 
     def _generate_commands(self, plan: PixelPlan) -> List[Dict[str, Any]]:
         if self.llm.is_configured:
+            # Stage 1: Try Imagen 3 image generation -> 64x64 pixel quantization
+            try:
+                import tempfile
+                from pathlib import Path
+                from .image_to_pixel import image_to_pixel_commands
+
+                img_bytes = self.llm.generate_image(
+                    f"clean 2D pixel art game sprite of {plan.spec.subject}, centered, isolated on white background"
+                )
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+                    tf.write(img_bytes)
+                    tmp_path = Path(tf.name)
+                try:
+                    cmds = image_to_pixel_commands(
+                        tmp_path,
+                        width=plan.spec.width,
+                        height=plan.spec.height,
+                        max_colors=24,
+                    )
+                    if cmds:
+                        return cmds
+                finally:
+                    tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+            # Stage 2: Fallback to Gemini text-based command generation
             try:
                 res = self.llm.chat_json(
                     system_prompt=(

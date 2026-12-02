@@ -251,60 +251,16 @@ export function App() {
       off.height = h;
       const ctx = off.getContext('2d');
       if (!ctx) return;
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
-      const samples: Array<[number, number, number]> = [];
-      for (let i = 0; i < data.length; i += 4 * Math.max(1, Math.floor((w * h) / 64))) {
-        if (data[i + 3] >= 128) samples.push([data[i], data[i + 1], data[i + 2]]);
-      }
-
-      let bestPresetName = selectedPreset;
-      let bestPresetScore = Infinity;
-      for (const [name, cols] of Object.entries(PALETTE_PRESETS)) {
-        const rgbs = cols.map((hex) => [
-          parseInt(hex.slice(1, 3), 16),
-          parseInt(hex.slice(3, 5), 16),
-          parseInt(hex.slice(5, 7), 16),
-        ]);
-        let totalErr = 0;
-        for (const [sr, sg, sb] of samples) {
-          let minD = Infinity;
-          for (const [pr, pg, pb] of rgbs) {
-            const d = (sr - pr) ** 2 + (sg - pg) ** 2 + (sb - pb) ** 2;
-            if (d < minD) minD = d;
-          }
-          totalErr += minD;
-        }
-        if (totalErr < bestPresetScore) {
-          bestPresetScore = totalErr;
-          bestPresetName = name;
-        }
-      }
-
-      setSelectedPreset(bestPresetName);
-      const palette = PALETTE_PRESETS[bestPresetName] ?? DEFAULT_PALETTE;
-      const palRgb = palette.map((hex) => ({
-        hex,
-        r: parseInt(hex.slice(1, 3), 16),
-        g: parseInt(hex.slice(3, 5), 16),
-        b: parseInt(hex.slice(5, 7), 16),
-      }));
-      const nearestHex = (r: number, g: number, b: number) => {
-        let best = palRgb[0].hex;
-        let minD = Infinity;
-        for (const p of palRgb) {
-          const d = (r - p.r) ** 2 + (g - p.g) ** 2 + (b - p.b) ** 2;
-          if (d < minD) { minD = d; best = p.hex; }
-        }
-        return best;
-      };
-      const nextEngine = new PixelEngine({ width: w, height: h, palette });
+      const nextEngine = new PixelEngine({ width: w, height: h, palette: doc.palette });
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4;
           if (data[i + 3] < 128) continue;
-          const hex = nearestHex(data[i], data[i + 1], data[i + 2]);
+          const hex = `#${data[i].toString(16).padStart(2, '0')}${data[i + 1].toString(16).padStart(2, '0')}${data[i + 2].toString(16).padStart(2, '0')}`.toUpperCase();
           nextEngine.execute({
             commandId: `img_${Date.now()}_${x}_${y}`,
             timestamp: new Date().toISOString(),

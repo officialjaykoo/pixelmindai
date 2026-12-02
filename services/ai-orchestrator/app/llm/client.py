@@ -92,6 +92,33 @@ class LLMClient:
         content = data["choices"][0]["message"]["content"]
         return json.loads(content)
 
+    def generate_image(self, prompt: str) -> bytes:
+        """Generate a PNG image using Google Gemini Imagen 3 API."""
+        if not self.is_configured:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
+
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"imagen-3.0-generate-002:predict?key={self.api_key}"
+        )
+        body = json.dumps(
+            {
+                "instances": [{"prompt": prompt}],
+                "parameters": {"sampleCount": 1},
+            }
+        ).encode("utf-8")
+
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        b64 = data["predictions"][0]["bytesBase64Encoded"]
+        return base64.b64decode(b64)
+
     def chat_vision_json(
         self,
         system_prompt: str,
@@ -136,3 +163,30 @@ class LLMClient:
             data = json.loads(resp.read().decode("utf-8"))
         content = data["choices"][0]["message"]["content"]
         return json.loads(content)
+
+    def generate_image(self, prompt: str) -> bytes:
+        """Generate a PNG image using Google Gemini Imagen 3 API."""
+        if not self.is_configured:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
+
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"imagen-3.0-generate-002:predict?key={self.api_key}"
+        )
+        body = json.dumps(
+            {
+                "instances": [{"prompt": prompt}],
+                "parameters": {"sampleCount": 1},
+            }
+        ).encode("utf-8")
+
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        b64 = data["predictions"][0]["bytesBase64Encoded"]
+        return base64.b64decode(b64)
