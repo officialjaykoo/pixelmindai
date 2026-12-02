@@ -2,6 +2,8 @@
 
 An autonomous, deterministic pixel art creation, evaluation, and studio platform.
 
+![PixelMind AI Studio](docs/images/studio-screenshot.png)
+
 ## Features
 - **Deterministic Pixel Engine (`packages/pixel-engine`)**: Integer-coordinate RGBA buffer (`64x64` default, any resolution supported), 7-layer preset, Undo/Redo, and pure TypeScript PNG / Sprite Sheet / Animated GIF89a exporters.
 - **AI Orchestrator (`services/ai-orchestrator`)**:
