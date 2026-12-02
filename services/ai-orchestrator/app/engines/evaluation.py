@@ -171,10 +171,11 @@ class PixelEvaluationEngine:
             evaluator="ComplianceChecker",
         )
 
-        # Normalized weighted total over verified metrics only
+        # Normalized weighted total over verified metrics ONLY (score is not None AND confidence > 0)
         metrics = [semantic, structural, pixel_craft, color_harmony, compliance]
-        verified_weight = sum(m.weight for m in metrics if m.score is not None)
-        weighted_sum = sum((m.score or 0.0) * m.weight for m in metrics if m.score is not None)
+        verified_metrics = [m for m in metrics if m.score is not None and m.confidence > 0.0]
+        verified_weight = sum(m.weight for m in verified_metrics)
+        weighted_sum = sum((m.score or 0.0) * m.weight for m in verified_metrics)
         total = round(weighted_sum / verified_weight, 2) if verified_weight > 0 else 0.0
 
         return PQSBreakdown(

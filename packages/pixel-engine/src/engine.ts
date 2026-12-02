@@ -112,26 +112,15 @@ export class PixelEngine {
   }
 
   addLayer(name: string): Layer {
-    const snapshotBefore = structuredClone(this.doc);
-    const layer: Layer = {
-      id: `layer_${this.nextLayerSeq++}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
-      name,
-      visible: true,
-      opacity: 1.0,
-      pixels: {},
-    };
-    this.doc.layers.push(layer);
     const cmd: PixelCommand = {
       commandId: `meta_add_layer_${this.actionLog.length}`,
       timestamp: new Date().toISOString(),
-      layer: layer.id,
-      action: 'set_pixel', // metadata event recorded in unified actionLog
-      params: { metaAction: 'add_layer', name },
+      layer: name,
+      action: 'add_layer',
+      params: { name },
     };
-    this.actionLog.push(cmd);
-    this.undoStack.push({ command: cmd, snapshotBefore });
-    this.redoStack = [];
-    return layer;
+    this.execute(cmd);
+    return this.doc.layers[this.doc.layers.length - 1];
   }
 
   static fromHistory(commands: PixelCommand[], options: PixelEngineOptions = {}): PixelEngine {
@@ -143,19 +132,14 @@ export class PixelEngine {
   }
 
   setLayerVisibility(layerRef: string, visible: boolean): void {
-    const snapshotBefore = structuredClone(this.doc);
-    const layer = this.resolveLayer(layerRef);
-    layer.visible = visible;
     const cmd: PixelCommand = {
       commandId: `meta_vis_${this.actionLog.length}`,
       timestamp: new Date().toISOString(),
-      layer: layer.id,
-      action: 'set_pixel',
-      params: { metaAction: 'set_layer_visibility', visible },
+      layer: layerRef,
+      action: 'set_layer_visibility',
+      params: { visible },
     };
-    this.actionLog.push(cmd);
-    this.undoStack.push({ command: cmd, snapshotBefore });
-    this.redoStack = [];
+    this.execute(cmd);
   }
 
   private inBounds(x: number, y: number): boolean {
@@ -191,9 +175,42 @@ export class PixelEngine {
 
   execute(command: PixelCommand): PixelDelta[] {
     const snapshotBefore = structuredClone(this.doc);
-    const layer = this.resolveLayer(command.layer);
     const deltas: PixelDelta[] = [];
     const p = command.params;
+
+    if (command.action === 'add_layer') {
+      const name = String(p.name ?? command.layer);
+      const layer: Layer = {
+        id: `layer_${this.nextLayerSeq++}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        name,
+        visible: true,
+        opacity: 1.0,
+        pixels: {},
+      };
+      this.doc.layers.push(layer);
+      const cmdCopy = structuredClone(command);
+      this.actionLog.push(cmdCopy);
+      this.undoStack.push({ command: cmdCopy, snapshotBefore });
+      this.redoStack = [];
+      return deltas;
+    }
+
+    if (command.action === 'set_layer_visibility') {
+      const layer = this.resolveLayer(command.layer);
+      const visible = Boolean(p.visible);
+      if (layer.visible !== visible) {
+        layer.visible = visible;
+        const cmdCopy = structuredClone(command);
+        this.actionLog.push(cmdCopy);
+        this.undoStack.push({ command: cmdCopy, snapshotBefore });
+        this.redoStack = [];
+      } else {
+        this.actionLog.push(structuredClone(command));
+      }
+      return deltas;
+    }
+
+    const layer = this.resolveLayer(command.layer);
 
     switch (command.action) {
       case 'set_pixel': {

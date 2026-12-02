@@ -15,8 +15,16 @@ class TestP4Evaluation(unittest.TestCase):
 
         self.assertIsNone(pqs.semantic.score)
         self.assertEqual(pqs.semantic.confidence, 0.0)
+        self.assertEqual(pqs.color_harmony.confidence, 0.0)
+        # Semantic (0.30) + Color Harmony (0.10) both have confidence=0 -> verified_weight_ratio == 0.60
+        self.assertEqual(pqs.verified_weight_ratio, 0.60)
         self.assertGreater(pqs.total, 50.0)
         self.assertEqual(pqs.compliance.score, 100.0)
+
+        # Verify empty/unverified case when all metrics are unverified
+        empty_doc = {"width": 64, "height": 64, "layers": [], "palette": []}
+        empty_pqs = evaluator.evaluate(empty_doc, expected_width=64, expected_height=64)
+        self.assertEqual(empty_pqs.verified_weight_ratio, 0.60)
 
         # Correlation helper check
         self.assertAlmostEqual(pearson_correlation([70.0, 80.0, 90.0], [72.0, 81.0, 91.0]), 0.9995, places=3)

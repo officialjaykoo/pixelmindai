@@ -49,8 +49,23 @@ class PixelRefinementEngine:
             before_doc.get("width") != after_doc.get("width")
             or before_doc.get("height") != after_doc.get("height")
             or before_doc.get("background") != after_doc.get("background")
+            or before_doc.get("activeLayerId") != after_doc.get("activeLayerId")
         ):
             return False
+
+        b_list = before_doc.get("layers", [])
+        a_list = after_doc.get("layers", [])
+        if len(b_list) != len(a_list):
+            return False
+
+        for bl, al in zip(b_list, a_list):
+            if (
+                bl.get("id") != al.get("id")
+                or bl.get("name") != al.get("name")
+                or bl.get("visible") != al.get("visible")
+                or bl.get("opacity") != al.get("opacity")
+            ):
+                return False
 
         target_set = set()
         for layer_name, (bx, by, bw, bh) in target_bboxes:

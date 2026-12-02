@@ -61,7 +61,9 @@ export type CommandAction =
   | 'draw_rect'
   | 'draw_circle'
   | 'draw_region'
-  | 'flood_fill';
+  | 'flood_fill'
+  | 'add_layer'
+  | 'set_layer_visibility';
 
 export interface PixelCommand {
   commandId: string;

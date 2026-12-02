@@ -172,4 +172,23 @@ describe('PixelEngine (P0)', () => {
     expect(restored.getDocument()).toEqual(engine.getDocument());
     expect(restored.getActionHistory()).toEqual(engine.getActionHistory());
   });
+
+  it('replays add_layer, pixel ops, set_layer_visibility, and undo/redo identically via fromHistory', () => {
+    const engine = new PixelEngine({ id: 'replay_full' });
+    engine.addLayer('FX');
+    engine.execute(makeCmd('c1', 'FX', 'set_pixel', { x: 5, y: 5, color: '#FF0000' }));
+    engine.setLayerVisibility('FX', false);
+    engine.setLayerVisibility('FX', true);
+    engine.execute(makeCmd('c2', 'FX', 'set_pixel', { x: 5, y: 5, color: '#00FF00' }));
+
+    const replayed = PixelEngine.fromHistory(engine.getActionHistory(), { id: 'replay_full' });
+    expect(replayed.getDocument()).toEqual(engine.getDocument());
+    expect(replayed.renderRGBA()).toEqual(engine.renderRGBA());
+
+    // Undo -> Redo -> fromHistory
+    expect(replayed.undo()).toBe(true);
+    expect(replayed.getDocument().layers.find((l) => l.name === 'FX')?.pixels['5,5']).toBe('#FF0000FF');
+    expect(replayed.redo()).toBe(true);
+    expect(replayed.getDocument().layers.find((l) => l.name === 'FX')?.pixels['5,5']).toBe('#00FF00FF');
+  });
 });
