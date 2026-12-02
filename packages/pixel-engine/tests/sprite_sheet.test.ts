@@ -35,4 +35,28 @@ describe('SpriteSheet Exporter (P5)', () => {
     expect(String.fromCharCode(...gif.slice(0, 6))).toBe('GIF89a');
     expect(gif[gif.length - 1]).toBe(0x3b);
   });
+
+  it('quantizes GIF frames cleanly for 16, 64, 254, 255, 256, and 1000 colors', () => {
+    for (const colorCount of [16, 64, 254, 255, 256, 1000]) {
+      const frame = new PixelEngine({ width: 32, height: 32 });
+      for (let i = 0; i < colorCount; i++) {
+        const x = i % 32;
+        const y = Math.floor(i / 32) % 32;
+        const r = (i * 37) % 256;
+        const g = (i * 73) % 256;
+        const b = (i * 113) % 256;
+        const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+        frame.execute({
+          commandId: `c_${i}`,
+          timestamp: '2026-12-02T12:00:00Z',
+          layer: 'Main Body',
+          action: 'set_pixel',
+          params: { x, y, color: hex },
+        });
+      }
+      const gif = exportAnimatedGIF([frame], 100);
+      expect(String.fromCharCode(...gif.slice(0, 6))).toBe('GIF89a');
+      expect(gif[gif.length - 1]).toBe(0x3b);
+    }
+  });
 });

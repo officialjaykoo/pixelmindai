@@ -146,14 +146,14 @@ describe('PixelEngine (P0)', () => {
     // No-op command (same pixel, same color) should not push to undoStack
     engine.execute(makeCmd('p2_noop', 'Main Body', 'set_pixel', { x: 1, y: 1, color: '#123456' }));
 
-    expect(engine.getActionHistory()).toHaveLength(2);
+    expect(engine.getActionHistory()).toHaveLength(4);
     expect(engine.getDocument().palette).toContain('#123456FF');
 
     // Undo p1 -> palette should also revert
     expect(engine.undo()).toBe(true);
     expect(engine.getDocument().palette).not.toContain('#123456FF');
     // Action history must still preserve all executed commands
-    expect(engine.getActionHistory()).toHaveLength(2);
+    expect(engine.getActionHistory()).toHaveLength(4);
 
     // Undo setLayerVisibility & addLayer
     expect(engine.undo()).toBe(true);

@@ -228,30 +228,55 @@ export function exportAnimatedGIF(frames: PixelEngine[], delayMs = 150): Uint8Ar
     }
     const rgba = frame.renderRGBA();
 
-    // Build local color table (index 0 = transparent)
-    const colorMap = new Map<string, number>();
-    const palette: number[] = [0, 0, 0]; // index 0
-    const indices = new Uint8Array(width * height);
-
+    // Build local color table (index 0 = transparent, 1..255 = quantized colors)
+    const colorCounts = new Map<string, { r: number; g: number; b: number; count: number }>();
     for (let i = 0; i < width * height; i++) {
+      if (rgba[i * 4 + 3] < 128) continue;
       const r = rgba[i * 4];
       const g = rgba[i * 4 + 1];
       const b = rgba[i * 4 + 2];
-      const a = rgba[i * 4 + 3];
-      if (a < 128) {
+      const key = `${r},${g},${b}`;
+      const prev = colorCounts.get(key);
+      if (prev) prev.count += 1;
+      else colorCounts.set(key, { r, g, b, count: 1 });
+    }
+
+    const sortedColors = Array.from(colorCounts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 255);
+
+    const colorMap = new Map<string, number>();
+    const palette: number[] = [0, 0, 0]; // index 0 = transparent
+    for (let idx = 0; idx < sortedColors.length; idx++) {
+      const c = sortedColors[idx];
+      colorMap.set(`${c.r},${c.g},${c.b}`, idx + 1);
+      palette.push(c.r, c.g, c.b);
+    }
+
+    const indices = new Uint8Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+      if (rgba[i * 4 + 3] < 128) {
         indices[i] = 0;
         continue;
       }
+      const r = rgba[i * 4];
+      const g = rgba[i * 4 + 1];
+      const b = rgba[i * 4 + 2];
       const key = `${r},${g},${b}`;
       let idx = colorMap.get(key);
       if (idx === undefined) {
-        if (colorMap.size < 254) {
-          idx = colorMap.size + 1;
-          colorMap.set(key, idx);
-          palette.push(r, g, b);
-        } else {
-          idx = 1;
+        // Nearest-color fallback instead of dumping into index 1
+        let bestIdx = 1;
+        let minDist = Infinity;
+        for (let p = 0; p < sortedColors.length; p++) {
+          const sc = sortedColors[p];
+          const d = (r - sc.r) ** 2 + (g - sc.g) ** 2 + (b - sc.b) ** 2;
+          if (d < minDist) {
+            minDist = d;
+            bestIdx = p + 1;
+          }
         }
+        idx = bestIdx;
       }
       indices[i] = idx;
     }

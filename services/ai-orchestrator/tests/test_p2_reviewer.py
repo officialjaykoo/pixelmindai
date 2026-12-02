@@ -22,7 +22,7 @@ class TestP2Reviewer(unittest.TestCase):
             {
                 "commandId": "c2",
                 "timestamp": "2026-12-02T12:00:00Z",
-                "layer": "Details",
+                "layer": "Main Body",
                 "action": "set_pixel",
                 "params": {"x": 2, "y": 2, "color": "#FF0000"},
             },
@@ -47,6 +47,45 @@ class TestP2Reviewer(unittest.TestCase):
                 [(issues[0].layer, issues[0].bbox)],
             )
         )
+
+    def test_highlight_isolated_pixel_is_not_flagged_and_vertical_outline_gap_uses_neighbor_color(self):
+        bridge = PixelEngineBridge()
+        critic = PixelCriticEngine()
+        refiner = PixelRefinementEngine(bridge)
+
+        cmds = [
+            {
+                "commandId": "h1",
+                "timestamp": "2026-12-02T12:00:00Z",
+                "layer": "Highlight",
+                "action": "set_pixel",
+                "params": {"x": 10, "y": 10, "color": "#FFFFFF"},
+            },
+            {
+                "commandId": "o1",
+                "timestamp": "2026-12-02T12:00:00Z",
+                "layer": "Outline",
+                "action": "set_pixel",
+                "params": {"x": 20, "y": 10, "color": "#334155"},
+            },
+            {
+                "commandId": "o2",
+                "timestamp": "2026-12-02T12:00:00Z",
+                "layer": "Outline",
+                "action": "set_pixel",
+                "params": {"x": 20, "y": 12, "color": "#334155"},
+            },
+        ]
+        _, doc, _ = bridge.execute_commands(cmds, doc_id="p2_fp_test")
+        issues = critic.inspect(doc)
+
+        # Highlight isolated pixel must NOT be flagged; vertical outline gap MUST be flagged with #334155FF
+        self.assertFalse(any(i.issue_type == "isolated_pixel" and i.layer == "Highlight" for i in issues))
+        gap_issues = [i for i in issues if i.issue_type == "outline_gap"]
+        self.assertEqual(len(gap_issues), 1)
+        self.assertEqual(gap_issues[0].bbox, (20, 11, 1, 1))
+        fix_cmds = refiner.build_fix_commands(gap_issues)
+        self.assertEqual(fix_cmds[0]["params"]["color"], "#334155FF")
 
 
 if __name__ == "__main__":

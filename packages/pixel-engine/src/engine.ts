@@ -121,7 +121,15 @@ export class PixelEngine {
       pixels: {},
     };
     this.doc.layers.push(layer);
-    this.undoStack.push({ snapshotBefore });
+    const cmd: PixelCommand = {
+      commandId: `meta_add_layer_${this.actionLog.length}`,
+      timestamp: new Date().toISOString(),
+      layer: layer.id,
+      action: 'set_pixel', // metadata event recorded in unified actionLog
+      params: { metaAction: 'add_layer', name },
+    };
+    this.actionLog.push(cmd);
+    this.undoStack.push({ command: cmd, snapshotBefore });
     this.redoStack = [];
     return layer;
   }
@@ -138,7 +146,15 @@ export class PixelEngine {
     const snapshotBefore = structuredClone(this.doc);
     const layer = this.resolveLayer(layerRef);
     layer.visible = visible;
-    this.undoStack.push({ snapshotBefore });
+    const cmd: PixelCommand = {
+      commandId: `meta_vis_${this.actionLog.length}`,
+      timestamp: new Date().toISOString(),
+      layer: layer.id,
+      action: 'set_pixel',
+      params: { metaAction: 'set_layer_visibility', visible },
+    };
+    this.actionLog.push(cmd);
+    this.undoStack.push({ command: cmd, snapshotBefore });
     this.redoStack = [];
   }
 

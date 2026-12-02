@@ -122,31 +122,37 @@ class PixelEvaluationEngine:
             evaluator="PixelGrammarAnalyzer",
         )
 
-        # 4. Color Harmony (palette size + luminance contrast spread)
-        palette = document.get("palette", [])
-        if not palette or report.palette_size == 0:
+        # 4. Color Harmony (computed from ACTUAL used colors, distinct from declared palette)
+        used_colors = sorted({
+            col
+            for layer in document.get("layers", [])
+            if layer.get("visible", True)
+            for col in layer.get("pixels", {}).values()
+        })
+        declared_palette = document.get("palette", [])
+        if not used_colors:
             harmony_score = 0.0
-            harmony_issues = ["no_palette_colors"]
+            harmony_issues = ["no_used_colors"]
             lum_spread = 0.0
         else:
-            lums = [_hex_luminance(c) for c in palette]
+            lums = [_hex_luminance(c) for c in used_colors]
             lum_spread = round(max(lums) - min(lums), 3)
-            size_score = 100.0 if report.palette_size <= 16 else max(40.0, 100.0 - (report.palette_size - 16) * 2.5)
+            size_score = 100.0 if len(used_colors) <= 16 else max(40.0, 100.0 - (len(used_colors) - 16) * 2.5)
             contrast_score = min(100.0, lum_spread * 125.0)
             harmony_score = round(size_score * 0.5 + contrast_score * 0.5, 2)
             harmony_issues = []
             if lum_spread < 0.25:
                 harmony_issues.append("low_luminance_contrast")
-            if report.palette_size > 24:
-                harmony_issues.append("excessive_palette_size")
+            if len(used_colors) > 24:
+                harmony_issues.append("excessive_used_colors")
 
         color_harmony = MetricDetail(
             score=harmony_score,
             weight=0.10,
-            evidence=f"palette_size={report.palette_size}, luminance_spread={lum_spread}",
+            evidence=f"used_colors={len(used_colors)}, declared_palette={len(declared_palette)}, luminance_spread={lum_spread}",
             issues=harmony_issues,
-            confidence=0.85,
-            method="luminance_contrast_and_economy",
+            confidence=0.0,  # Unverified against human ratings
+            method="unverified_heuristic_used_colors",
             evaluator="ColorHarmonyAnalyzer",
         )
 

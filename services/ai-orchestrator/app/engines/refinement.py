@@ -25,15 +25,15 @@ class PixelRefinementEngine:
                         "params": {"x": x, "y": y},
                     }
                 )
-            elif issue.issue_type == "outline_gap":
+            elif issue.issue_type == "outline_gap" and issue.suggested_color:
                 x, y, _, _ = issue.bbox
                 commands.append(
                     {
                         "commandId": f"refine_{idx}",
                         "timestamp": now,
-                        "layer": "Outline",
+                        "layer": issue.layer,
                         "action": "set_pixel",
-                        "params": {"x": x, "y": y, "color": "#1A1C2C"},
+                        "params": {"x": x, "y": y, "color": issue.suggested_color},
                     }
                 )
         return commands
@@ -45,6 +45,13 @@ class PixelRefinementEngine:
         target_bboxes: List[Tuple[str, Tuple[int, int, int, int]]],
     ) -> bool:
         """Verify that pixels outside target_bboxes are 100% identical before and after refinement."""
+        if (
+            before_doc.get("width") != after_doc.get("width")
+            or before_doc.get("height") != after_doc.get("height")
+            or before_doc.get("background") != after_doc.get("background")
+        ):
+            return False
+
         target_set = set()
         for layer_name, (bx, by, bw, bh) in target_bboxes:
             for dy in range(bh):
