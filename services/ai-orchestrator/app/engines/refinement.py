@@ -25,6 +25,17 @@ class PixelRefinementEngine:
                         "params": {"x": x, "y": y},
                     }
                 )
+            elif issue.issue_type == "outline_gap":
+                x, y, _, _ = issue.bbox
+                commands.append(
+                    {
+                        "commandId": f"refine_{idx}",
+                        "timestamp": now,
+                        "layer": "Outline",
+                        "action": "set_pixel",
+                        "params": {"x": x, "y": y, "color": "#1A1C2C"},
+                    }
+                )
         return commands
 
     @staticmethod
@@ -43,7 +54,9 @@ class PixelRefinementEngine:
         before_layers = {l["name"]: l.get("pixels", {}) for l in before_doc.get("layers", [])}
         after_layers = {l["name"]: l.get("pixels", {}) for l in after_doc.get("layers", [])}
 
-        for layer_name, b_pixels in before_layers.items():
+        all_layer_names = set(before_layers.keys()) | set(after_layers.keys())
+        for layer_name in all_layer_names:
+            b_pixels = before_layers.get(layer_name, {})
             a_pixels = after_layers.get(layer_name, {})
             all_keys = set(b_pixels.keys()) | set(a_pixels.keys())
             for key in all_keys:

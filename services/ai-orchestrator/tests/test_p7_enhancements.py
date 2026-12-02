@@ -18,9 +18,10 @@ class TestP7Enhancements(unittest.TestCase):
         self.assertEqual(len(lines[0]), 32)
         self.assertIn("A", ascii_art)
 
-        swapped = swap_palette_color(res.document, "#C87942", "#3B82F6")
+        target_color = res.document["palette"][0]
+        swapped = swap_palette_color(res.document, target_color, "#3B82F6")
         self.assertIn("#3B82F6FF", swapped["palette"])
-        self.assertNotIn("#C87942FF", swapped["palette"])
+        self.assertNotIn(target_color, swapped["palette"])
 
     def test_mcp_tool_definitions(self):
         tools = get_mcp_tool_definitions()

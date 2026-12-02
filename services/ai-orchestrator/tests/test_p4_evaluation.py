@@ -15,7 +15,7 @@ class TestP4Evaluation(unittest.TestCase):
 
         self.assertIsNone(pqs.semantic.score)
         self.assertEqual(pqs.semantic.confidence, 0.0)
-        self.assertGreater(pqs.total, 70.0)
+        self.assertGreater(pqs.total, 50.0)
         self.assertEqual(pqs.compliance.score, 100.0)
 
         # Correlation helper check

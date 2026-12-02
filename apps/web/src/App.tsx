@@ -5,6 +5,8 @@ import { Toolbar, type ToolType } from './components/Toolbar';
 import { InspectorPanel } from './components/InspectorPanel';
 import './App.css';
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000';
+
 const PALETTE_PRESETS: Record<string, string[]> = Object.fromEntries(
   Object.entries(lospecData as Record<string, { title: string; colors: string[] }>).map(
     ([, v]) => [v.title, v.colors]
@@ -235,7 +237,7 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const resp = await fetch('http://127.0.0.1:8000/api/generate', {
+      const resp = await fetch(`${API_BASE_URL}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt }),
@@ -243,24 +245,9 @@ export function App() {
       if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
       const data = await resp.json();
       const docList = Array.isArray(data.frames) && data.frames.length > 0 ? data.frames : [data.document];
-      const nextFrames: PixelEngine[] = docList.map((targetDoc: any) => {
-        const docW = Number(targetDoc?.width ?? 64);
-        const docH = Number(targetDoc?.height ?? 64);
-        const eng = new PixelEngine({ width: docW, height: docH, palette: DEFAULT_PALETTE });
-        for (const layer of targetDoc?.layers ?? []) {
-          for (const [key, color] of Object.entries(layer.pixels ?? {})) {
-            const [x, y] = key.split(',').map(Number);
-            eng.execute({
-              commandId: `ai_${Date.now()}_${x}_${y}`,
-              timestamp: new Date().toISOString(),
-              layer: layer.name,
-              action: 'set_pixel',
-              params: { x, y, color: String(color) },
-            });
-          }
-        }
-        return eng;
-      });
+      const nextFrames: PixelEngine[] = docList.map((targetDoc: any) =>
+        PixelEngine.fromDocument(targetDoc)
+      );
       setFrames(nextFrames);
       setActiveFrameIdx(0);
       refresh();
@@ -357,27 +344,11 @@ export function App() {
         const docList = Array.isArray(parsed.frames) && parsed.frames.length > 0
           ? parsed.frames
           : [parsed.document ?? parsed];
-        const nextFrames: PixelEngine[] = docList.map((targetDoc: any) => {
-          const w = Number(targetDoc.width ?? 64);
-          const h = Number(targetDoc.height ?? 64);
-          const eng = new PixelEngine({
-            width: w,
-            height: h,
-            palette: targetDoc.palette ?? DEFAULT_PALETTE,
-          });
-          for (const layer of targetDoc.layers ?? []) {
-            for (const [key, color] of Object.entries(layer.pixels ?? {})) {
-              const [x, y] = key.split(',').map(Number);
-              eng.execute({
-                commandId: `import_${Date.now()}_${x}_${y}`,
-                timestamp: new Date().toISOString(),
-                layer: layer.name,
-                action: 'set_pixel',
-                params: { x, y, color: String(color) },
-              });
-            }
-          }
-          return eng;
+        const nextFrames: PixelEngine[] = docList.map((targetDoc: any, idx: number) => {
+          const hist = Array.isArray(parsed.actionHistories)
+            ? parsed.actionHistories[idx] ?? []
+            : parsed.actionHistory ?? [];
+          return PixelEngine.fromDocument(targetDoc, hist);
         });
         setFrames(nextFrames);
         setActiveFrameIdx(0);

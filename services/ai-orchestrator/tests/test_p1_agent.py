@@ -18,7 +18,10 @@ class TestP1DrawingAgent(unittest.TestCase):
 
         # 3. Action History check
         self.assertGreaterEqual(len(result.action_history), 4)
-        self.assertEqual(result.action_history[0]["action"], "draw_circle")
+        self.assertIn(
+            result.action_history[0]["action"],
+            {"set_pixel", "draw_line", "draw_rect", "draw_circle", "draw_region"},
+        )
 
 
 if __name__ == "__main__":

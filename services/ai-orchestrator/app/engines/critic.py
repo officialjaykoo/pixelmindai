@@ -52,6 +52,20 @@ class PixelCriticEngine:
                         )
                     )
 
+            # Rule 2: Detect outline gap (two outline pixels separated by a 1px horizontal/vertical gap)
+            if layer.get("name") == "Outline":
+                for x, y in sorted(coords):
+                    if (x + 2, y) in coords and (x + 1, y) not in coords:
+                        issues.append(
+                            CriticIssue(
+                                issue_type="outline_gap",
+                                layer="Outline",
+                                bbox=(x + 1, y, 1, 1),
+                                description=f"1px outline gap at ({x + 1},{y})",
+                                severity="medium",
+                            )
+                        )
+
         if total_pixels == 0:
             issues.append(
                 CriticIssue(

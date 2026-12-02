@@ -29,8 +29,9 @@ export interface PixelEngineOptions {
 
 export class PixelEngine {
   private doc: PixelDocument;
-  private undoStack: HistoryEntry[] = [];
-  private redoStack: HistoryEntry[] = [];
+  private undoStack: Array<{ command?: PixelCommand; snapshotBefore: PixelDocument }> = [];
+  private redoStack: Array<{ command?: PixelCommand; snapshotAfter: PixelDocument }> = [];
+  private actionLog: PixelCommand[] = [];
   private nextLayerSeq = 0;
 
   constructor(options: PixelEngineOptions = {}) {
@@ -75,7 +76,15 @@ export class PixelEngine {
   }
 
   getActionHistory(): PixelCommand[] {
-    return this.undoStack.map((entry) => structuredClone(entry.command));
+    return structuredClone(this.actionLog);
+  }
+
+  static fromDocument(doc: PixelDocument, actionHistory: PixelCommand[] = []): PixelEngine {
+    const engine = new PixelEngine({ width: doc.width, height: doc.height });
+    engine.doc = structuredClone(doc);
+    engine.nextLayerSeq = doc.layers.length;
+    engine.actionLog = structuredClone(actionHistory);
+    return engine;
   }
 
   canUndo(): boolean {
@@ -103,6 +112,7 @@ export class PixelEngine {
   }
 
   addLayer(name: string): Layer {
+    const snapshotBefore = structuredClone(this.doc);
     const layer: Layer = {
       id: `layer_${this.nextLayerSeq++}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name,
@@ -111,6 +121,8 @@ export class PixelEngine {
       pixels: {},
     };
     this.doc.layers.push(layer);
+    this.undoStack.push({ snapshotBefore });
+    this.redoStack = [];
     return layer;
   }
 
@@ -123,8 +135,11 @@ export class PixelEngine {
   }
 
   setLayerVisibility(layerRef: string, visible: boolean): void {
+    const snapshotBefore = structuredClone(this.doc);
     const layer = this.resolveLayer(layerRef);
     layer.visible = visible;
+    this.undoStack.push({ snapshotBefore });
+    this.redoStack = [];
   }
 
   private inBounds(x: number, y: number): boolean {
@@ -159,6 +174,7 @@ export class PixelEngine {
   }
 
   execute(command: PixelCommand): PixelDelta[] {
+    const snapshotBefore = structuredClone(this.doc);
     const layer = this.resolveLayer(command.layer);
     const deltas: PixelDelta[] = [];
     const p = command.params;
@@ -259,43 +275,30 @@ export class PixelEngine {
         throw new Error(`Unsupported command action: ${String(command.action)}`);
     }
 
-    this.undoStack.push({ command: structuredClone(command), deltas });
-    this.redoStack = [];
+    const cmdCopy = structuredClone(command);
+    this.actionLog.push(cmdCopy);
+    if (deltas.length > 0) {
+      this.undoStack.push({ command: cmdCopy, snapshotBefore });
+      this.redoStack = [];
+    }
     return deltas;
   }
 
   undo(): boolean {
     const entry = this.undoStack.pop();
     if (!entry) return false;
-
-    for (let i = entry.deltas.length - 1; i >= 0; i--) {
-      const d = entry.deltas[i];
-      const layer = this.resolveLayer(d.layerId);
-      const key = coordKey(d.x, d.y);
-      if (d.prevColor === null) {
-        delete layer.pixels[key];
-      } else {
-        layer.pixels[key] = d.prevColor;
-      }
-    }
-    this.redoStack.push(entry);
+    const snapshotAfter = structuredClone(this.doc);
+    this.doc = entry.snapshotBefore;
+    this.redoStack.push({ command: entry.command, snapshotAfter });
     return true;
   }
 
   redo(): boolean {
     const entry = this.redoStack.pop();
     if (!entry) return false;
-
-    for (const d of entry.deltas) {
-      const layer = this.resolveLayer(d.layerId);
-      const key = coordKey(d.x, d.y);
-      if (d.nextColor === null) {
-        delete layer.pixels[key];
-      } else {
-        layer.pixels[key] = d.nextColor;
-      }
-    }
-    this.undoStack.push(entry);
+    const snapshotBefore = structuredClone(this.doc);
+    this.doc = entry.snapshotAfter;
+    this.undoStack.push({ command: entry.command, snapshotBefore });
     return true;
   }
 

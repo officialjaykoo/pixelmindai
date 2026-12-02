@@ -137,4 +137,39 @@ describe('PixelEngine (P0)', () => {
     expect(replayed.renderRGBA()).toEqual(engine.renderRGBA());
     expect(replayed.getDocument().layers[0].pixels['127,127']).toBe('#1A1C2CFF');
   });
+
+  it('restores full document state (palette, layers, visibility) on undo/redo and preserves actionLog', () => {
+    const engine = new PixelEngine({ id: 'full_state_doc' });
+    const extra = engine.addLayer('Extra');
+    engine.setLayerVisibility(extra.id, false);
+    engine.execute(makeCmd('p1', 'Main Body', 'set_pixel', { x: 1, y: 1, color: '#123456' }));
+    // No-op command (same pixel, same color) should not push to undoStack
+    engine.execute(makeCmd('p2_noop', 'Main Body', 'set_pixel', { x: 1, y: 1, color: '#123456' }));
+
+    expect(engine.getActionHistory()).toHaveLength(2);
+    expect(engine.getDocument().palette).toContain('#123456FF');
+
+    // Undo p1 -> palette should also revert
+    expect(engine.undo()).toBe(true);
+    expect(engine.getDocument().palette).not.toContain('#123456FF');
+    // Action history must still preserve all executed commands
+    expect(engine.getActionHistory()).toHaveLength(2);
+
+    // Undo setLayerVisibility & addLayer
+    expect(engine.undo()).toBe(true);
+    expect(engine.getDocument().layers.find((l) => l.id === extra.id)?.visible).toBe(true);
+    expect(engine.undo()).toBe(true);
+    expect(engine.getDocument().layers.find((l) => l.id === extra.id)).toBeUndefined();
+
+    // Redo back
+    expect(engine.redo()).toBe(true);
+    expect(engine.redo()).toBe(true);
+    expect(engine.redo()).toBe(true);
+    expect(engine.getDocument().palette).toContain('#123456FF');
+
+    // Lossless fromDocument
+    const restored = PixelEngine.fromDocument(engine.getDocument(), engine.getActionHistory());
+    expect(restored.getDocument()).toEqual(engine.getDocument());
+    expect(restored.getActionHistory()).toEqual(engine.getActionHistory());
+  });
 });
