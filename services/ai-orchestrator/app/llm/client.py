@@ -2,11 +2,35 @@ import base64
 import json
 import os
 import urllib.request
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
+def _load_dotenv() -> None:
+    """Load key=value pairs from .env without external dependencies."""
+    candidates = [
+        Path(__file__).resolve().parents[2] / ".env",
+        Path(__file__).resolve().parents[4] / ".env",
+    ]
+    for env_path in candidates:
+        if not env_path.exists():
+            continue
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k and k not in os.environ:
+                os.environ[k] = v
+
+
+_load_dotenv()
+
+
 class LLMClient:
-    """Model-agnostic OpenAI-compatible chat completion client."""
+    """Model-agnostic client defaulting to Google Gemini (OpenAI-compatible endpoint)."""
 
     def __init__(
         self,
@@ -14,9 +38,19 @@ class LLMClient:
         base_url: Optional[str] = None,
         model: Optional[str] = None,
     ) -> None:
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY", "")
-        self.base_url = (base_url or os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
-        self.model = model or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        self.api_key = (
+            api_key
+            or os.getenv("GEMINI_API_KEY")
+            or os.getenv("GOOGLE_API_KEY")
+            or os.getenv("OPENAI_API_KEY", "")
+        )
+        default_base = (
+            "https://generativelanguage.googleapis.com/v1beta/openai"
+            if (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or not os.getenv("OPENAI_API_KEY"))
+            else "https://api.openai.com/v1"
+        )
+        self.base_url = (base_url or os.getenv("GEMINI_BASE_URL") or os.getenv("OPENAI_BASE_URL") or default_base).rstrip("/")
+        self.model = model or os.getenv("GEMINI_MODEL") or os.getenv("OPENAI_MODEL") or "gemini-2.5-flash"
 
     @property
     def is_configured(self) -> bool:

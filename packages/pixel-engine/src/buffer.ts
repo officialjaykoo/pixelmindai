@@ -6,7 +6,7 @@ import { HexColor, Point, RGBA } from './types.js';
  */
 export function parseHexColor(hex: string): RGBA {
   const clean = hex.trim();
-  if (!clean.startsWith('#')) {
+  if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(clean)) {
     throw new Error(`Invalid hex color: ${hex}`);
   }
   const raw = clean.slice(1);

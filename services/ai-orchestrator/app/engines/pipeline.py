@@ -29,32 +29,37 @@ class AutonomousPixelPipeline:
 
     def run(self, prompt: str, doc_id: str = "pipeline_doc") -> PipelineResult:
         initial = self.agent.run(prompt, doc_id=doc_id)
+        w = initial.document["width"]
+        h = initial.document["height"]
+        before_pqs = self.evaluator.evaluate(initial.document, expected_width=w, expected_height=h)
         issues = self.critic.inspect(initial.document)
 
         refined_doc = initial.document
         refined_png = initial.png_bytes
         preserved = True
+        final_pqs = before_pqs
 
         if issues:
             fix_cmds = self.refiner.build_fix_commands(issues)
             if fix_cmds:
-                refined_png, refined_doc, _ = self.agent.bridge.execute_commands(
+                cand_png, cand_doc, _ = self.agent.bridge.execute_commands(
                     commands=initial.action_history + fix_cmds,
-                    width=initial.document["width"],
-                    height=initial.document["height"],
+                    width=w,
+                    height=h,
                     doc_id=doc_id,
                 )
-                preserved = self.refiner.verify_preservation(
+                cand_preserved = self.refiner.verify_preservation(
                     initial.document,
-                    refined_doc,
+                    cand_doc,
                     [(i.layer, i.bbox) for i in issues],
                 )
-
-        pqs = self.evaluator.evaluate(
-            refined_doc,
-            expected_width=initial.document["width"],
-            expected_height=initial.document["height"],
-        )
+                cand_pqs = self.evaluator.evaluate(cand_doc, expected_width=w, expected_height=h)
+                # Accept refinement only if preservation holds and quality does not degrade
+                if cand_preserved and cand_pqs.total >= before_pqs.total:
+                    refined_doc = cand_doc
+                    refined_png = cand_png
+                    preserved = cand_preserved
+                    final_pqs = cand_pqs
 
         return PipelineResult(
             initial=initial,
@@ -62,5 +67,5 @@ class AutonomousPixelPipeline:
             refined_document=refined_doc,
             refined_png_bytes=refined_png,
             preservation_verified=preserved,
-            pqs=pqs,
+            pqs=final_pqs,
         )

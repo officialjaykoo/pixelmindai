@@ -31,6 +31,7 @@ export class PixelEngine {
   private doc: PixelDocument;
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
+  private nextLayerSeq = 0;
 
   constructor(options: PixelEngineOptions = {}) {
     const width = options.width ?? 64;
@@ -46,8 +47,8 @@ export class PixelEngine {
       throw new Error('At least one layer is required');
     }
 
-    const layers: Layer[] = layerNames.map((name, idx) => ({
-      id: `layer_${idx}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+    const layers: Layer[] = layerNames.map((name) => ({
+      id: `layer_${this.nextLayerSeq++}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name,
       visible: true,
       opacity: 1.0,
@@ -103,7 +104,7 @@ export class PixelEngine {
 
   addLayer(name: string): Layer {
     const layer: Layer = {
-      id: `layer_${this.doc.layers.length}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      id: `layer_${this.nextLayerSeq++}_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name,
       visible: true,
       opacity: 1.0,
@@ -111,6 +112,14 @@ export class PixelEngine {
     };
     this.doc.layers.push(layer);
     return layer;
+  }
+
+  static fromHistory(commands: PixelCommand[], options: PixelEngineOptions = {}): PixelEngine {
+    const engine = new PixelEngine(options);
+    for (const cmd of commands) {
+      engine.execute(cmd);
+    }
+    return engine;
   }
 
   setLayerVisibility(layerRef: string, visible: boolean): void {
@@ -231,8 +240,9 @@ export class PixelEngine {
 
         const queue: Point[] = [{ x: startX, y: startY }];
         const visited = new Set<string>();
-        while (queue.length > 0) {
-          const { x, y } = queue.shift()!;
+        let head = 0;
+        while (head < queue.length) {
+          const { x, y } = queue[head++];
           const key = coordKey(x, y);
           if (visited.has(key) || !this.inBounds(x, y)) continue;
           visited.add(key);

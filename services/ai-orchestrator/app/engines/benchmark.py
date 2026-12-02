@@ -9,6 +9,28 @@ class BenchmarkTask:
     task_id: str
     category: str
     prompt: str
+    split: str = "train"  # "train" or "holdout"
+
+
+def build_benchmark_suite_105() -> List[BenchmarkTask]:
+    """Generate 105 deterministic benchmark tasks across 7 categories with train/holdout split."""
+    categories = {
+        "animal": ["cat", "dog", "fox", "owl", "wolf", "lion", "bear", "frog", "deer", "duck", "crab", "bat", "bee", "fish", "hawk"],
+        "character": ["knight", "wizard", "archer", "rogue", "king", "queen", "pirate", "ninja", "monk", "bard", "paladin", "cleric", "viking", "mage", "guard"],
+        "food": ["apple", "bread", "cheese", "cake", "meat", "potion", "berry", "carrot", "corn", "egg", "pie", "soup", "grape", "lemon", "pear"],
+        "item": ["sword", "shield", "bow", "staff", "axe", "hammer", "key", "ring", "crown", "gem", "book", "scroll", "torch", "coin", "chest"],
+        "building": ["house", "tower", "castle", "hut", "barn", "mill", "temple", "gate", "bridge", "wall", "tent", "shop", "inn", "forge", "well"],
+        "landscape": ["hill", "mountain", "forest", "river", "island", "desert", "cave", "lake", "cliff", "meadow", "valley", "coast", "swamp", "glacier", "volcano"],
+        "abstract": ["crystal", "orb", "rune", "portal", "star", "sigil", "prism", "cube", "spiral", "wave", "flame", "spark", "crest", "emblem", "glyph"],
+    }
+    tasks: List[BenchmarkTask] = []
+    idx = 1
+    for cat, subjects in categories.items():
+        for i, subj in enumerate(subjects):
+            split = "holdout" if i >= 10 else "train"
+            tasks.append(BenchmarkTask(f"bm_{idx:03d}", cat, f"64x64 {subj}", split=split))
+            idx += 1
+    return tasks
 
 
 @dataclass

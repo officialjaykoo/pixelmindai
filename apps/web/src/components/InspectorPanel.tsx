@@ -143,21 +143,24 @@ export function InspectorPanel({
           {history.length === 0 ? (
             <span style={{ color: '#64748b' }}>No actions yet</span>
           ) : (
-            history.map((cmd, idx) => (
+            history.slice(-50).map((cmd, idx) => {
+              const realIdx = Math.max(0, history.length - 50) + idx;
+              return (
               <div
-                key={`${cmd.commandId}_${idx}`}
+                key={`${cmd.commandId}_${realIdx}`}
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 0' }}
               >
                 <span>[{cmd.layer}] {cmd.action}</span>
                 <button
-                  onClick={() => onRemoveHistoryItem(idx)}
+                  onClick={() => onRemoveHistoryItem(realIdx)}
                   style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 12, padding: '0 4px' }}
                   title="Remove this action"
                 >
                   ×
                 </button>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

@@ -27,7 +27,8 @@ class TestP3Intelligence(unittest.TestCase):
         report = PixelGrammarAnalyzer().analyze(doc)
 
         self.assertEqual(report.total_pixels, 17)
-        self.assertEqual(report.cluster_count, 2)
+        self.assertEqual(report.cluster_count_4, 2)
+        self.assertEqual(report.cluster_count_8, 2)
         self.assertEqual(report.isolated_pixel_count, 1)
         self.assertEqual(report.palette_size, 2)
         self.assertGreater(report.craft_score, 0.0)

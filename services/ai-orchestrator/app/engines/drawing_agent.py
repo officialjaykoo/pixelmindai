@@ -26,9 +26,11 @@ class AIDrawingAgent:
                 res = self.llm.chat_json(
                     system_prompt=(
                         "You are the PixelMind AI Drawing Agent. "
-                        "Generate a JSON object with key 'commands' containing an array of pixel commands. "
+                        "Generate a JSON object with key 'commands' containing 25 to 40 pixel commands to draw a complete, recognizable sprite. "
                         "Each command has: commandId, timestamp, layer (Base Silhouette|Main Body|Details|Shadow|Highlight|Outline), "
-                        "action (set_pixel|draw_line|draw_rect|draw_circle|draw_region|flood_fill), params (integer coords only)."
+                        "action (set_pixel|draw_line|draw_rect|draw_circle|draw_region), params (integer coords only, hex color #RRGGBB). "
+                        "Draw ALL parts in order: head/helmet, torso/armor, arms, weapon/shield, legs/boots, 1px outline, and top-left highlight / bottom-right shadow. "
+                        "CRITICAL: Keep the background transparent. NEVER fill the entire 64x64 canvas with draw_region."
                     ),
                     user_prompt=(
                         f"Subject: {plan.spec.subject}\n"
@@ -82,10 +84,63 @@ class AIDrawingAgent:
             },
         ]
 
+    @staticmethod
+    def _sanitize_commands(commands: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        import re
+        valid_layers = {"Background", "Base Silhouette", "Main Body", "Details", "Shadow", "Highlight", "Outline"}
+        valid_actions = {"set_pixel", "erase_pixel", "draw_line", "draw_rect", "draw_circle", "draw_region", "flood_fill"}
+        int_keys = {"x", "y", "x0", "y0", "x1", "y1", "cx", "cy", "radius", "width", "height"}
+        color_aliases = {
+            "black": "#1A1C2C", "white": "#FFFFFF", "red": "#E43B44",
+            "orange": "#F4B41B", "yellow": "#FFE066", "blue": "#3B82F6",
+            "green": "#3E8948", "brown": "#8B4513", "gray": "#64748B", "grey": "#64748B",
+        }
+        hex_re = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+        cleaned: List[Dict[str, Any]] = []
+        for idx, cmd in enumerate(commands):
+            action = cmd.get("action")
+            if action not in valid_actions:
+                continue
+            layer = cmd.get("layer", "Main Body")
+            if layer not in valid_layers:
+                layer = "Main Body"
+            params = dict(cmd.get("params", {}))
+            for k in int_keys:
+                if k in params and isinstance(params[k], (int, float)):
+                    params[k] = int(round(params[k]))
+            req_map = {
+                "set_pixel": ("x", "y"),
+                "erase_pixel": ("x", "y"),
+                "flood_fill": ("x", "y"),
+                "draw_line": ("x0", "y0", "x1", "y1"),
+                "draw_rect": ("x", "y", "width", "height"),
+                "draw_region": ("x", "y", "width", "height"),
+                "draw_circle": ("cx", "cy", "radius"),
+            }
+            if not all(isinstance(params.get(rk), int) for rk in req_map[action]):
+                continue
+            if action == "draw_circle" and params["radius"] < 0:
+                continue
+            if action != "erase_pixel":
+                raw_c = str(params.get("color", "#1A1C2C")).strip()
+                if not hex_re.match(raw_c):
+                    raw_c = color_aliases.get(raw_c.lower(), "#1A1C2C")
+                params["color"] = raw_c
+            cleaned.append({
+                "commandId": str(cmd.get("commandId", f"ai_{idx}")),
+                "timestamp": str(cmd.get("timestamp", datetime.now(timezone.utc).isoformat())),
+                "layer": layer,
+                "action": action,
+                "params": params,
+            })
+        return cleaned
+
     def run(self, prompt: str, doc_id: str = "p1_auto_doc") -> DrawingResult:
         spec = self.understanding.understand(prompt)
         plan = self.planning.plan(spec)
-        commands = self._generate_commands(plan)
+        commands = self._sanitize_commands(self._generate_commands(plan))
+        if not commands:
+            commands = self._sanitize_commands(self._generate_commands(plan))
         png_bytes, document, action_history = self.bridge.execute_commands(
             commands=commands,
             width=spec.width,

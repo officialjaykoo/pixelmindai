@@ -1,19 +1,25 @@
 import unittest
 from app.engines.drawing_agent import AIDrawingAgent
-from app.engines.evaluation import PixelEvaluationEngine, bradley_terry_ratings
+from app.engines.evaluation import PixelEvaluationEngine, bradley_terry_ratings, pearson_correlation
 from app.storage.history_store import StrategyHistoryStore
 
 
 class TestP4Evaluation(unittest.TestCase):
     def test_pqs_evaluation_and_strategy_tracking(self):
         agent = AIDrawingAgent()
-        result = agent.run("32x32 주황색 고양이", doc_id="p4_cat")
+        result = agent.run("64x64 주황색 고양이", doc_id="p4_cat")
 
         evaluator = PixelEvaluationEngine()
-        pqs = evaluator.evaluate(result.document, semantic_score=85.0, structural_score=82.0)
+        # Without Vision LLM, semantic must be None (no fake 80)
+        pqs = evaluator.evaluate(result.document, expected_width=64, expected_height=64)
 
+        self.assertIsNone(pqs.semantic.score)
+        self.assertEqual(pqs.semantic.confidence, 0.0)
         self.assertGreater(pqs.total, 70.0)
-        self.assertEqual(pqs.compliance, 100.0)
+        self.assertEqual(pqs.compliance.score, 100.0)
+
+        # Correlation helper check
+        self.assertAlmostEqual(pearson_correlation([70.0, 80.0, 90.0], [72.0, 81.0, 91.0]), 0.9995, places=3)
 
         store = StrategyHistoryStore(":memory:")
         store.record("task_cat", "shape_first_v1", pqs.total)

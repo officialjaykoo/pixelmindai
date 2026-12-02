@@ -239,6 +239,90 @@ export function App() {
     }
   };
 
+  const handleImportImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const w = doc.width;
+      const h = doc.height;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const samples: Array<[number, number, number]> = [];
+      for (let i = 0; i < data.length; i += 4 * Math.max(1, Math.floor((w * h) / 64))) {
+        if (data[i + 3] >= 128) samples.push([data[i], data[i + 1], data[i + 2]]);
+      }
+
+      let bestPresetName = selectedPreset;
+      let bestPresetScore = Infinity;
+      for (const [name, cols] of Object.entries(PALETTE_PRESETS)) {
+        const rgbs = cols.map((hex) => [
+          parseInt(hex.slice(1, 3), 16),
+          parseInt(hex.slice(3, 5), 16),
+          parseInt(hex.slice(5, 7), 16),
+        ]);
+        let totalErr = 0;
+        for (const [sr, sg, sb] of samples) {
+          let minD = Infinity;
+          for (const [pr, pg, pb] of rgbs) {
+            const d = (sr - pr) ** 2 + (sg - pg) ** 2 + (sb - pb) ** 2;
+            if (d < minD) minD = d;
+          }
+          totalErr += minD;
+        }
+        if (totalErr < bestPresetScore) {
+          bestPresetScore = totalErr;
+          bestPresetName = name;
+        }
+      }
+
+      setSelectedPreset(bestPresetName);
+      const palette = PALETTE_PRESETS[bestPresetName] ?? DEFAULT_PALETTE;
+      const palRgb = palette.map((hex) => ({
+        hex,
+        r: parseInt(hex.slice(1, 3), 16),
+        g: parseInt(hex.slice(3, 5), 16),
+        b: parseInt(hex.slice(5, 7), 16),
+      }));
+      const nearestHex = (r: number, g: number, b: number) => {
+        let best = palRgb[0].hex;
+        let minD = Infinity;
+        for (const p of palRgb) {
+          const d = (r - p.r) ** 2 + (g - p.g) ** 2 + (b - p.b) ** 2;
+          if (d < minD) { minD = d; best = p.hex; }
+        }
+        return best;
+      };
+      const nextEngine = new PixelEngine({ width: w, height: h, palette });
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] < 128) continue;
+          const hex = nearestHex(data[i], data[i + 1], data[i + 2]);
+          nextEngine.execute({
+            commandId: `img_${Date.now()}_${x}_${y}`,
+            timestamp: new Date().toISOString(),
+            layer: 'Main Body',
+            action: 'set_pixel',
+            params: { x, y, color: hex },
+          });
+        }
+      }
+      setEngine(nextEngine);
+      setError(null);
+      refresh();
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+    e.target.value = '';
+  };
+
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -326,6 +410,10 @@ export function App() {
           </button>
         </div>
         <div className="studio-actions">
+          <label className="btn">
+            🖼️ Import Image
+            <input type="file" accept="image/*" onChange={handleImportImage} style={{ display: 'none' }} />
+          </label>
           <label className="btn">
             📂 Import JSON
             <input type="file" accept=".json" onChange={handleImportJSON} style={{ display: 'none' }} />

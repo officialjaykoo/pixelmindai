@@ -36,7 +36,7 @@ def main() -> None:
     )
 
     print(f"Saved: {out_dir / 'output.png'}")
-    print(f"PQS Total: {pqs.total} (craft={pqs.pixel_craft}, harmony={pqs.color_harmony}, compliance={pqs.compliance})")
+    print(f"PQS Total: {pqs.total} (craft={pqs.pixel_craft.score}, harmony={pqs.color_harmony.score}, compliance={pqs.compliance.score}, verified_weight={pqs.verified_weight_ratio})")
     print(f"Critic Issues: {len(issues)}")
     print("--- ASCII Preview ---")
     print(render_ascii_grid(doc))

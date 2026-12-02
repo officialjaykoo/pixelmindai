@@ -1,5 +1,5 @@
 import unittest
-from app.engines.benchmark import BenchmarkRunner
+from app.engines.benchmark import BenchmarkRunner, build_benchmark_suite_105
 
 
 class TestP6Benchmark(unittest.TestCase):
@@ -11,6 +11,14 @@ class TestP6Benchmark(unittest.TestCase):
         self.assertEqual(summary.passed_preservation, 7)
         self.assertGreater(summary.avg_pqs, 70.0)
         self.assertGreater(summary.total_duration_ms, 0.0)
+
+    def test_105_task_suite_train_holdout_split(self):
+        suite = build_benchmark_suite_105()
+        self.assertEqual(len(suite), 105)
+        train = [t for t in suite if t.split == "train"]
+        holdout = [t for t in suite if t.split == "holdout"]
+        self.assertEqual(len(train), 70)
+        self.assertEqual(len(holdout), 35)
 
 
 if __name__ == "__main__":

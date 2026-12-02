@@ -1,5 +1,6 @@
 import base64
 import json
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from .engines.pipeline import AutonomousPixelPipeline
 
@@ -33,20 +34,23 @@ class OrchestratorHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         if self.path == "/api/generate":
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8")
-            data = json.loads(raw or "{}")
-            prompt = str(data.get("prompt", "32x32 orange cat"))
-            res = _PIPELINE.run(prompt)
-            self._send_json(
-                200,
-                {
-                    "pngBase64": base64.b64encode(res.refined_png_bytes).decode("ascii"),
-                    "document": res.refined_document,
-                    "pqs": res.pqs.__dict__,
-                    "preservationVerified": res.preservation_verified,
-                },
-            )
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8")
+                data = json.loads(raw or "{}")
+                prompt = str(data.get("prompt", "64x64 orange cat"))
+                res = _PIPELINE.run(prompt)
+                self._send_json(
+                    200,
+                    {
+                        "pngBase64": base64.b64encode(res.refined_png_bytes).decode("ascii"),
+                        "document": res.refined_document,
+                        "pqs": asdict(res.pqs),
+                        "preservationVerified": res.preservation_verified,
+                    },
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
             return
         self._send_json(404, {"error": "Not found"})
 

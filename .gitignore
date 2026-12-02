@@ -6,3 +6,6 @@ __pycache__/
 *.pyo
 .DS_Store
 out/
+.env
+.env.*
+!.env.example

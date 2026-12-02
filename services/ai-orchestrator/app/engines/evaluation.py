@@ -1,21 +1,45 @@
-from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+import math
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
 from ..analysis.pixel_grammar import PixelGrammarAnalyzer
 
 
 @dataclass
+class MetricDetail:
+    """Detailed, auditable evaluation output for a single PQS dimension."""
+    score: Optional[float]  # None if not evaluated (no fake default 80)
+    weight: float
+    evidence: str
+    issues: List[str] = field(default_factory=list)
+    confidence: float = 1.0  # 0.0 to 1.0
+    method: str = "algorithmic"
+    evaluator: str = "PixelGrammarAnalyzer"
+
+
+@dataclass
 class PQSBreakdown:
-    """Pixel Quality Score (PQS) — 100-point weighted evaluation."""
-    semantic: float      # 30%
-    structural: float    # 25%
-    pixel_craft: float   # 25%
-    color_harmony: float # 10%
-    compliance: float    # 10%
+    """Pixel Quality Score (PQS) with full auditability."""
+    semantic: MetricDetail
+    structural: MetricDetail
+    pixel_craft: MetricDetail
+    color_harmony: MetricDetail
+    compliance: MetricDetail
     total: float
+    verified_weight_ratio: float
+
+
+def _hex_luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    if len(h) >= 6:
+        r = int(h[0:2], 16) / 255.0
+        g = int(h[2:4], 16) / 255.0
+        b = int(h[4:6], 16) / 255.0
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return 0.5
 
 
 class PixelEvaluationEngine:
-    """P4 Evaluation Engine: Computes PQS from structural, grammar, and compliance signals."""
+    """P2/P4 Evaluation Engine: Auditable PQS without fake default scores."""
 
     def __init__(self) -> None:
         self.grammar = PixelGrammarAnalyzer()
@@ -23,53 +47,160 @@ class PixelEvaluationEngine:
     def evaluate(
         self,
         document: Dict[str, Any],
-        semantic_score: float = 80.0,
-        structural_score: float = 80.0,
-        expected_width: int = 32,
-        expected_height: int = 32,
+        semantic_score: Optional[float] = None,
+        semantic_evaluator: str = "none",
+        expected_width: int = 64,
+        expected_height: int = 64,
     ) -> PQSBreakdown:
         report = self.grammar.analyze(document)
-        pixel_craft = report.craft_score
 
-        # Color harmony: reward concise palettes (2..16 colors)
-        if report.palette_size == 0:
-            color_harmony = 0.0
-        elif report.palette_size <= 16:
-            color_harmony = 95.0
+        # 1. Semantic (never fake 80 when unverified)
+        if semantic_score is None:
+            semantic = MetricDetail(
+                score=None,
+                weight=0.30,
+                evidence="No Vision LLM or human rating provided.",
+                issues=["semantic_unverified"],
+                confidence=0.0,
+                method="unverified",
+                evaluator=semantic_evaluator,
+            )
         else:
-            color_harmony = max(40.0, 95.0 - (report.palette_size - 16) * 2.0)
+            semantic = MetricDetail(
+                score=round(semantic_score, 2),
+                weight=0.30,
+                evidence=f"Evaluated by {semantic_evaluator}.",
+                issues=[],
+                confidence=0.85,
+                method="vision_or_human",
+                evaluator=semantic_evaluator,
+            )
 
-        # Compliance: exact canvas dimensions
+        # 2. Structural (computed from real silhouette connectivity, outline, and light consistency)
+        if report.total_pixels == 0:
+            struct_score = 0.0
+            struct_issues = ["empty_canvas"]
+        else:
+            struct_score = round(
+                report.largest_cluster_ratio * 40.0
+                + (report.outline_consistency / 100.0) * 35.0
+                + (report.light_direction_score / 100.0) * 25.0,
+                2,
+            )
+            struct_issues = []
+            if report.largest_cluster_ratio < 0.5:
+                struct_issues.append("fragmented_silhouette")
+            if report.outline_consistency < 70.0:
+                struct_issues.append("broken_outline")
+
+        structural = MetricDetail(
+            score=struct_score,
+            weight=0.25,
+            evidence=f"largest_cluster_ratio={report.largest_cluster_ratio}, outline={report.outline_consistency}%, light={report.light_direction_score}%",
+            issues=struct_issues,
+            confidence=0.8,
+            method="structural_graph_analysis",
+            evaluator="PixelGrammarAnalyzer",
+        )
+
+        # 3. Pixel Craft
+        craft_issues = []
+        if report.isolated_pixel_count > 0:
+            craft_issues.append(f"isolated_pixels={report.isolated_pixel_count}")
+        if report.jaggy_count > 0:
+            craft_issues.append(f"jaggies={report.jaggy_count}")
+        if report.banding_count > 0:
+            craft_issues.append(f"banding={report.banding_count}")
+
+        pixel_craft = MetricDetail(
+            score=report.craft_score,
+            weight=0.25,
+            evidence=f"4-clusters={report.cluster_count_4}, 8-clusters={report.cluster_count_8}, total_px={report.total_pixels}",
+            issues=craft_issues,
+            confidence=0.95,
+            method="rule_based_pixel_grammar",
+            evaluator="PixelGrammarAnalyzer",
+        )
+
+        # 4. Color Harmony (palette size + luminance contrast spread)
+        palette = document.get("palette", [])
+        if not palette or report.palette_size == 0:
+            harmony_score = 0.0
+            harmony_issues = ["no_palette_colors"]
+            lum_spread = 0.0
+        else:
+            lums = [_hex_luminance(c) for c in palette]
+            lum_spread = round(max(lums) - min(lums), 3)
+            size_score = 100.0 if report.palette_size <= 16 else max(40.0, 100.0 - (report.palette_size - 16) * 2.5)
+            contrast_score = min(100.0, lum_spread * 125.0)
+            harmony_score = round(size_score * 0.5 + contrast_score * 0.5, 2)
+            harmony_issues = []
+            if lum_spread < 0.25:
+                harmony_issues.append("low_luminance_contrast")
+            if report.palette_size > 24:
+                harmony_issues.append("excessive_palette_size")
+
+        color_harmony = MetricDetail(
+            score=harmony_score,
+            weight=0.10,
+            evidence=f"palette_size={report.palette_size}, luminance_spread={lum_spread}",
+            issues=harmony_issues,
+            confidence=0.85,
+            method="luminance_contrast_and_economy",
+            evaluator="ColorHarmonyAnalyzer",
+        )
+
+        # 5. Compliance
         w_ok = document.get("width") == expected_width
         h_ok = document.get("height") == expected_height
-        compliance = 100.0 if (w_ok and h_ok) else 50.0
-
-        total = round(
-            semantic_score * 0.30
-            + structural_score * 0.25
-            + pixel_craft * 0.25
-            + color_harmony * 0.10
-            + compliance * 0.10,
-            2,
+        comp_score = 100.0 if (w_ok and h_ok) else 50.0
+        comp_issues = [] if (w_ok and h_ok) else [f"expected_{expected_width}x{expected_height}_got_{document.get('width')}x{document.get('height')}"]
+        compliance = MetricDetail(
+            score=comp_score,
+            weight=0.10,
+            evidence=f"dimensions={document.get('width')}x{document.get('height')}",
+            issues=comp_issues,
+            confidence=1.0,
+            method="exact_spec_check",
+            evaluator="ComplianceChecker",
         )
+
+        # Normalized weighted total over verified metrics only
+        metrics = [semantic, structural, pixel_craft, color_harmony, compliance]
+        verified_weight = sum(m.weight for m in metrics if m.score is not None)
+        weighted_sum = sum((m.score or 0.0) * m.weight for m in metrics if m.score is not None)
+        total = round(weighted_sum / verified_weight, 2) if verified_weight > 0 else 0.0
+
         return PQSBreakdown(
-            semantic=semantic_score,
-            structural=structural_score,
+            semantic=semantic,
+            structural=structural,
             pixel_craft=pixel_craft,
             color_harmony=color_harmony,
             compliance=compliance,
             total=total,
+            verified_weight_ratio=round(verified_weight, 2),
         )
+
+
+def pearson_correlation(xs: List[float], ys: List[float]) -> float:
+    """Measure correlation between PQS scores and human evaluation scores."""
+    if len(xs) != len(ys) or len(xs) < 2:
+        return 0.0
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    den_x = math.sqrt(sum((x - mx) ** 2 for x in xs))
+    den_y = math.sqrt(sum((y - my) ** 2 for y in ys))
+    if den_x == 0 or den_y == 0:
+        return 0.0
+    return round(num / (den_x * den_y), 4)
 
 
 def bradley_terry_ratings(
     matches: List[Tuple[str, str]],
     iterations: int = 50,
 ) -> Dict[str, float]:
-    """
-    Inspired by junyudev/pixel-art (Pixel Bench):
-    Compute Bradley-Terry strength scores from head-to-head (winner, loser) pairs.
-    """
+    """Compute Bradley-Terry strength scores from head-to-head (winner, loser) pairs."""
     players = sorted({p for pair in matches for p in pair})
     if not players:
         return {}

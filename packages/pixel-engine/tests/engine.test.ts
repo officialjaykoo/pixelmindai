@@ -117,4 +117,24 @@ describe('PixelEngine (P0)', () => {
     expect(a.document).toEqual(b.document);
     expect(a.actionHistory).toEqual(b.actionHistory);
   });
+
+  it('rejects malformed hex colors and prevents duplicate layer IDs', () => {
+    const engine = new PixelEngine();
+    expect(() =>
+      engine.execute(makeCmd('c1', 'Main Body', 'set_pixel', { x: 0, y: 0, color: '#1Z2B3C' }))
+    ).toThrow(/Invalid hex color/i);
+
+    const l1 = engine.addLayer('Extra');
+    const l2 = engine.addLayer('Extra');
+    expect(l1.id).not.toBe(l2.id);
+  });
+
+  it('replays action history deterministically and handles 128x128 flood fill', () => {
+    const engine = new PixelEngine({ width: 128, height: 128 });
+    engine.execute(makeCmd('f1', 'Background', 'flood_fill', { x: 0, y: 0, color: '#1A1C2C' }));
+    const replayed = PixelEngine.fromHistory(engine.getActionHistory(), { width: 128, height: 128 });
+
+    expect(replayed.renderRGBA()).toEqual(engine.renderRGBA());
+    expect(replayed.getDocument().layers[0].pixels['127,127']).toBe('#1A1C2CFF');
+  });
 });
