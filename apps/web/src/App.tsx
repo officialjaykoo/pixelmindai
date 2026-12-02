@@ -23,6 +23,7 @@ export function App() {
   );
   const [activeFrameIdx, setActiveFrameIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [frameDelayMs, setFrameDelayMs] = useState(150);
   const [onionSkin, setOnionSkin] = useState(false);
   const engine = frames[activeFrameIdx] ?? frames[0];
   const setEngine = (next: PixelEngine) => {
@@ -87,9 +88,9 @@ export function App() {
     if (!isPlaying || frames.length <= 1) return;
     const timer = window.setInterval(() => {
       setActiveFrameIdx((idx) => (idx + 1) % frames.length);
-    }, 180);
+    }, frameDelayMs);
     return () => window.clearInterval(timer);
-  }, [isPlaying, frames.length]);
+  }, [isPlaying, frames.length, frameDelayMs]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -353,27 +354,33 @@ export function App() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        const targetDoc = parsed.document ?? parsed;
-        const w = Number(targetDoc.width ?? 64);
-        const h = Number(targetDoc.height ?? 64);
-        const nextEngine = new PixelEngine({
-          width: w,
-          height: h,
-          palette: targetDoc.palette ?? DEFAULT_PALETTE,
-        });
-        for (const layer of targetDoc.layers ?? []) {
-          for (const [key, color] of Object.entries(layer.pixels ?? {})) {
-            const [x, y] = key.split(',').map(Number);
-            nextEngine.execute({
-              commandId: `import_${Date.now()}_${x}_${y}`,
-              timestamp: new Date().toISOString(),
-              layer: layer.name,
-              action: 'set_pixel',
-              params: { x, y, color: String(color) },
-            });
+        const docList = Array.isArray(parsed.frames) && parsed.frames.length > 0
+          ? parsed.frames
+          : [parsed.document ?? parsed];
+        const nextFrames: PixelEngine[] = docList.map((targetDoc: any) => {
+          const w = Number(targetDoc.width ?? 64);
+          const h = Number(targetDoc.height ?? 64);
+          const eng = new PixelEngine({
+            width: w,
+            height: h,
+            palette: targetDoc.palette ?? DEFAULT_PALETTE,
+          });
+          for (const layer of targetDoc.layers ?? []) {
+            for (const [key, color] of Object.entries(layer.pixels ?? {})) {
+              const [x, y] = key.split(',').map(Number);
+              eng.execute({
+                commandId: `import_${Date.now()}_${x}_${y}`,
+                timestamp: new Date().toISOString(),
+                layer: layer.name,
+                action: 'set_pixel',
+                params: { x, y, color: String(color) },
+              });
+            }
           }
-        }
-        setEngine(nextEngine);
+          return eng;
+        });
+        setFrames(nextFrames);
+        setActiveFrameIdx(0);
         setError(null);
         refresh();
       } catch {
@@ -385,7 +392,7 @@ export function App() {
   };
 
   const downloadGIF = () => {
-    const gifBytes = exportAnimatedGIF(frames, 150);
+    const gifBytes = exportAnimatedGIF(frames, frameDelayMs);
     const blob = new Blob([new Uint8Array(gifBytes)], { type: 'image/gif' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -407,7 +414,10 @@ export function App() {
   };
 
   const downloadJSON = () => {
-    const blob = new Blob([JSON.stringify({ document: doc, actionHistory: history }, null, 2)], {
+    const payload = frames.length > 1
+      ? { frames: frames.map((f) => f.getDocument()), actionHistories: frames.map((f) => f.getActionHistory()) }
+      : { document: doc, actionHistory: history };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -551,6 +561,17 @@ export function App() {
             >
               {isPlaying ? '⏸ Stop' : '▶ Play'}
             </button>
+            <select
+              className="btn"
+              value={frameDelayMs}
+              onChange={(e) => setFrameDelayMs(Number(e.target.value))}
+              title="Animation Speed"
+            >
+              <option value={80}>Fast (80ms)</option>
+              <option value={150}>Normal (150ms)</option>
+              <option value={250}>Slow (250ms)</option>
+              <option value={400}>400ms</option>
+            </select>
             <button
               className={`btn ${onionSkin ? 'btn-active' : ''}`}
               onClick={() => setOnionSkin((o) => !o)}

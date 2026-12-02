@@ -42,7 +42,12 @@ class OrchestratorHandler(BaseHTTPRequestHandler):
                 res = _PIPELINE.run(prompt)
                 frames = [res.refined_document]
                 lower_p = prompt.lower()
-                if any(k in lower_p for k in ["walk", "run", "anim", "걷", "뛰", "애니"]):
+                anim_keywords = [
+                    "walk", "run", "anim", "fly", "flap", "wing", "idle", "fire", "flame",
+                    "water", "wave", "bounce", "jump", "blink", "breathe", "swing",
+                    "걷", "뛰", "애니", "날개", "날아", "흔들", "불꽃", "물결", "반짝", "점프", "숨",
+                ]
+                if any(k in lower_p for k in anim_keywords):
                     import copy
                     # Generate a 4-frame subtle bounce/stride animation cycle
                     for dy in (-2, 0, -2):

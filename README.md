@@ -10,7 +10,7 @@ An autonomous, deterministic pixel art creation, evaluation, and studio platform
   - **P1–P2**: Prompt Understanding, Shape-first Planning, Autonomous Drawing, Pixel Critic & Non-target-preserving Refinement.
   - **P3–P4**: Pixel Grammar analyzer, Resolution strategies, **Pixel Quality Score (PQS)**, SQLite strategy history, and **Bradley–Terry** head-to-head ranking.
   - **P6–P7**: Benchmark Runner, HTTP API server, ASCII grid preview, Palette Swap, MCP tool schemas, Procedural sprite generator, Image-to-Pixel converter, and 100 curated **Lospec** palettes.
-- **Web Studio (`apps/web`)**: React + Canvas 2D editor with Draw, Line, Rect, Fill, Pick, Erase, Mirror X, Grid toggle, Lospec 100 palettes + custom color picker, Multi-frame timeline, Keyboard shortcuts, and PNG/GIF/Sprite Sheet/JSON export.
+- **Web Studio (`apps/web`)**: React + Canvas 2D editor with Draw, Line, Rect, Fill, Pick, Erase, Mirror X, Grid toggle, Lospec 100 palettes + custom color picker, **Multi-frame Animation Timeline (Play/Stop, Speed control, Onion Skin, Multi-frame JSON)**, **Image-to-Pixel Import (with 24-color quantization toggle)**, Keyboard shortcuts, and PNG/GIF/Sprite Sheet/JSON export.
 - **Agent Skill (`.agents/skills/pixelmind-artist/SKILL.md`)**: Ready-to-use skill instructions for AI coding agents.
 
 ## Quick Start
