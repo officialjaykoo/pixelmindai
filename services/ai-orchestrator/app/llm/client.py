@@ -63,7 +63,7 @@ class LLMClient:
         temperature: float = 0.2,
     ) -> Dict[str, Any]:
         if not self.is_configured:
-            raise RuntimeError("OPENAI_API_KEY is not configured")
+            raise RuntimeError("API key (GEMINI_API_KEY or OPENAI_API_KEY) is not configured")
 
         url = f"{self.base_url}/chat/completions"
         body = json.dumps(
@@ -97,10 +97,7 @@ class LLMClient:
         if not self.is_configured:
             raise RuntimeError("GEMINI_API_KEY is not configured")
 
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"imagen-3.0-generate-002:predict?key={self.api_key}"
-        )
+        url = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict"
         body = json.dumps(
             {
                 "instances": [{"prompt": prompt}],
@@ -111,7 +108,10 @@ class LLMClient:
         req = urllib.request.Request(
             url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": self.api_key,
+            },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -128,7 +128,7 @@ class LLMClient:
     ) -> Dict[str, Any]:
         """Send a rendered PNG (base64) to an OpenAI-compatible Vision model for blind critique."""
         if not self.is_configured:
-            raise RuntimeError("OPENAI_API_KEY is not configured")
+            raise RuntimeError("API key (GEMINI_API_KEY or OPENAI_API_KEY) is not configured")
 
         b64 = base64.b64encode(png_bytes).decode("ascii")
         url = f"{self.base_url}/chat/completions"
@@ -169,10 +169,7 @@ class LLMClient:
         if not self.is_configured:
             raise RuntimeError("GEMINI_API_KEY is not configured")
 
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"imagen-3.0-generate-002:predict?key={self.api_key}"
-        )
+        url = "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict"
         body = json.dumps(
             {
                 "instances": [{"prompt": prompt}],
@@ -183,7 +180,10 @@ class LLMClient:
         req = urllib.request.Request(
             url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": self.api_key,
+            },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=60) as resp:

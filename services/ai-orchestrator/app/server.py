@@ -1,7 +1,7 @@
 import base64
 import json
 from dataclasses import asdict
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .engines.pipeline import AutonomousPixelPipeline
 
 _PIPELINE = AutonomousPixelPipeline()
@@ -82,7 +82,7 @@ class OrchestratorHandler(BaseHTTPRequestHandler):
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8000) -> None:
-    server = HTTPServer((host, port), OrchestratorHandler)
+    server = ThreadingHTTPServer((host, port), OrchestratorHandler)
     server.serve_forever()
 
 
