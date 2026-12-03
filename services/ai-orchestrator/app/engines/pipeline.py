@@ -48,10 +48,11 @@ class AutonomousPixelPipeline:
                     height=h,
                     doc_id=doc_id,
                 )
+                fixable_issues = [i for i in issues if i.issue_type in ("isolated_pixel", "outline_gap")]
                 cand_preserved = self.refiner.verify_preservation(
                     initial.document,
                     cand_doc,
-                    [(i.layer, i.bbox) for i in issues],
+                    [(i.layer, i.bbox) for i in fixable_issues],
                 )
                 cand_pqs = self.evaluator.evaluate(cand_doc, expected_width=w, expected_height=h)
                 # Accept refinement only if preservation holds and quality does not degrade
