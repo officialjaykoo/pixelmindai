@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from ..bridge.pixel_bridge import PixelEngineBridge
@@ -5,6 +6,8 @@ from ..llm.client import LLMClient
 from ..schemas import DrawingResult, PixelPlan
 from .planning import PixelPlanningEngine
 from .understanding import PromptUnderstandingEngine
+
+logger = logging.getLogger(__name__)
 
 
 class AIDrawingAgent:
@@ -45,8 +48,8 @@ class AIDrawingAgent:
                         return cmds
                 finally:
                     tmp_path.unlink(missing_ok=True)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Imagen stage skipped/failed: %s", exc)
 
             # Stage 2: Fallback to Gemini text-based command generation
             try:
@@ -69,10 +72,14 @@ class AIDrawingAgent:
                 cmds = res.get("commands", [])
                 if isinstance(cmds, list) and len(cmds) > 0:
                     return cmds
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("LLM chat_json failed, falling back to deterministic shape-first commands: %s", exc)
 
-        # Deterministic Shape-first fallback when no LLM API key is configured
+        return self._fallback_commands(plan)
+
+    @staticmethod
+    def _fallback_commands(plan: PixelPlan) -> List[Dict[str, Any]]:
+        """Deterministic Shape-first fallback when no LLM API key is configured or commands fail sanitization."""
         now = datetime.now(timezone.utc).isoformat()
         w, h = plan.spec.width, plan.spec.height
         cx, cy = w // 2, h // 2
@@ -167,7 +174,7 @@ class AIDrawingAgent:
         plan = self.planning.plan(spec)
         commands = self._sanitize_commands(self._generate_commands(plan))
         if not commands:
-            commands = self._sanitize_commands(self._generate_commands(plan))
+            commands = self._sanitize_commands(self._fallback_commands(plan))
         png_bytes, document, action_history = self.bridge.execute_commands(
             commands=commands,
             width=spec.width,

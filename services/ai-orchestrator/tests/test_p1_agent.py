@@ -1,10 +1,11 @@
 import unittest
 from app.engines.drawing_agent import AIDrawingAgent
+from app.llm.client import LLMClient
 
 
 class TestP1DrawingAgent(unittest.TestCase):
     def test_autonomous_drawing_pipeline_produces_three_artifacts(self):
-        agent = AIDrawingAgent()
+        agent = AIDrawingAgent(llm=LLMClient(api_key=""))
         result = agent.run("32x32 주황색 고양이", doc_id="test_cat_001")
 
         # 1. PNG signature check

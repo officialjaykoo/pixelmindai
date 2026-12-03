@@ -106,6 +106,31 @@ class TestP2Reviewer(unittest.TestCase):
         mutated_op["layers"][0]["opacity"] = 0.5
         self.assertFalse(refiner.verify_preservation(base_doc, mutated_op, []))
 
+    def test_critic_detects_8_connected_and_promoted_grammar_issues(self):
+        bridge = PixelEngineBridge()
+        critic = PixelCriticEngine()
+
+        # Diagonal neighbor only -> NOT isolated under 8-connected rule
+        # Highlight below Shadow -> light_direction_mismatch
+        # Disconnected outline pixels -> inconsistent_outline
+        # Scattered single pixels -> fragmented_silhouette
+        cmds = [
+            {"commandId": "d1", "timestamp": "t", "layer": "Main Body", "action": "set_pixel", "params": {"x": 10, "y": 10, "color": "#C87942"}},
+            {"commandId": "d2", "timestamp": "t", "layer": "Main Body", "action": "set_pixel", "params": {"x": 11, "y": 11, "color": "#C87942"}},
+            {"commandId": "s1", "timestamp": "t", "layer": "Shadow", "action": "set_pixel", "params": {"x": 20, "y": 10, "color": "#334155"}},
+            {"commandId": "h1", "timestamp": "t", "layer": "Highlight", "action": "set_pixel", "params": {"x": 20, "y": 40, "color": "#FFE066"}},
+            {"commandId": "o1", "timestamp": "t", "layer": "Outline", "action": "set_pixel", "params": {"x": 30, "y": 10, "color": "#1A1C2C"}},
+            {"commandId": "o2", "timestamp": "t", "layer": "Outline", "action": "set_pixel", "params": {"x": 40, "y": 40, "color": "#1A1C2C"}},
+        ]
+        _, doc, _ = bridge.execute_commands(cmds, width=64, height=64, doc_id="p2_promoted")
+        issues = critic.inspect(doc)
+        types = {i.issue_type for i in issues}
+
+        self.assertFalse(any(i.issue_type == "isolated_pixel" and i.layer == "Main Body" for i in issues))
+        self.assertIn("fragmented_silhouette", types)
+        self.assertIn("light_direction_mismatch", types)
+        self.assertIn("inconsistent_outline", types)
+
 
 if __name__ == "__main__":
     unittest.main()

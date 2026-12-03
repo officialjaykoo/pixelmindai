@@ -5,11 +5,12 @@ from app.engines.p7_enhancements import (
     render_ascii_grid,
     swap_palette_color,
 )
+from app.llm.client import LLMClient
 
 
 class TestP7Enhancements(unittest.TestCase):
     def test_ascii_grid_and_palette_swap(self):
-        agent = AIDrawingAgent()
+        agent = AIDrawingAgent(llm=LLMClient(api_key=""))
         res = agent.run("32x32 orange cat", doc_id="p7_cat")
 
         ascii_art = render_ascii_grid(res.document)

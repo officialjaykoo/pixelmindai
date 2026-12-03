@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PixelEngine, exportAnimatedGIF, exportSpriteSheet } from '@pixelmind/pixel-engine';
+import { PixelEngine, exportAnimatedGIF } from '@pixelmind/pixel-engine';
 import lospecData from './lospec_palettes.json';
 import { Toolbar, type ToolType } from './components/Toolbar';
 import { InspectorPanel } from './components/InspectorPanel';

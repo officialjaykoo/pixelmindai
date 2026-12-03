@@ -1,12 +1,13 @@
 import unittest
 from app.engines.drawing_agent import AIDrawingAgent
 from app.engines.evaluation import MetricDetail, PixelEvaluationEngine, bradley_terry_ratings, pearson_correlation
+from app.llm.client import LLMClient
 from app.storage.history_store import StrategyHistoryStore
 
 
 class TestP4Evaluation(unittest.TestCase):
     def test_pqs_evaluation_and_strategy_tracking(self):
-        agent = AIDrawingAgent()
+        agent = AIDrawingAgent(llm=LLMClient(api_key=""))
         result = agent.run("64x64 주황색 고양이", doc_id="p4_cat")
 
         evaluator = PixelEvaluationEngine()

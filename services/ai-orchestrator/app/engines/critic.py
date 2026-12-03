@@ -6,7 +6,7 @@ from ..analysis.pixel_grammar import PixelGrammarAnalyzer
 @dataclass
 class CriticIssue:
     """A localized defect detected by Pixel Critic Engine with evidence and confidence."""
-    issue_type: str  # "isolated_pixel" | "outline_gap" | "empty_canvas"
+    issue_type: str  # "isolated_pixel" | "outline_gap" | "empty_canvas" | "fragmented_silhouette" | "light_direction_mismatch" | "inconsistent_outline"
     layer: str
     bbox: Tuple[int, int, int, int]  # (x, y, width, height)
     description: str

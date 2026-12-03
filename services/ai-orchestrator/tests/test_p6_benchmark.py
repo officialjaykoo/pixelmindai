@@ -1,10 +1,12 @@
 import unittest
 from app.engines.benchmark import BenchmarkRunner, build_benchmark_suite_105
+from app.llm.client import LLMClient
 
 
 class TestP6Benchmark(unittest.TestCase):
     def test_benchmark_runner_executes_all_categories(self):
         runner = BenchmarkRunner()
+        runner.pipeline.agent.llm = LLMClient(api_key="")
         summary = runner.run_suite()
 
         self.assertEqual(summary.total_tasks, 7)
