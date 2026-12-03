@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
+from ..analysis.pixel_grammar import PixelGrammarAnalyzer
 
 
 @dataclass
@@ -37,11 +38,16 @@ class PixelCriticEngine:
                 xs, ys = key.split(",")
                 coords[(int(xs), int(ys))] = color
 
-            # Rule 1: Isolated pixel (skip Highlight/Details layers to avoid false positives on specular highlights/eyes)
+            # Rule 1: 8-connected isolated pixel (skip Highlight/Details layers to avoid false positives)
             if lname not in ("Highlight", "Details"):
                 for (x, y) in sorted(coords.keys()):
-                    neighbors = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
-                    if not any(n in coords for n in neighbors):
+                    neighbors_8 = [
+                        (x + dx, y + dy)
+                        for dx in (-1, 0, 1)
+                        for dy in (-1, 0, 1)
+                        if (dx, dy) != (0, 0)
+                    ]
+                    if not any(n in coords for n in neighbors_8):
                         issues.append(
                             CriticIssue(
                                 issue_type="isolated_pixel",
@@ -49,8 +55,8 @@ class PixelCriticEngine:
                                 bbox=(x, y, 1, 1),
                                 description=f"Isolated pixel noise at ({x},{y}) in layer '{lname}'",
                                 severity="low",
-                                evidence="0 of 4 orthogonal neighbors present",
-                                confidence=0.75,
+                                evidence="0 of 8 neighbors present",
+                                confidence=0.80,
                             )
                         )
 
@@ -94,6 +100,46 @@ class PixelCriticEngine:
                     severity="high",
                     evidence="visible_pixel_count=0",
                     confidence=1.0,
+                )
+            )
+            return issues
+
+        # Promote PixelGrammarAnalyzer metrics into CriticIssues
+        report = PixelGrammarAnalyzer().analyze(document)
+        if report.largest_cluster_ratio < 0.5:
+            issues.append(
+                CriticIssue(
+                    issue_type="fragmented_silhouette",
+                    layer="Base Silhouette",
+                    bbox=(0, 0, width, height),
+                    description="Silhouette is fragmented across disconnected clusters.",
+                    severity="medium",
+                    evidence=f"largest_cluster_ratio={report.largest_cluster_ratio}",
+                    confidence=0.75,
+                )
+            )
+        if report.light_direction_score < 80.0:
+            issues.append(
+                CriticIssue(
+                    issue_type="light_direction_mismatch",
+                    layer="Highlight",
+                    bbox=(0, 0, width, height),
+                    description="Highlight pixels sit below Shadow pixels (inconsistent top-left lighting).",
+                    severity="low",
+                    evidence=f"light_direction_score={report.light_direction_score}",
+                    confidence=0.70,
+                )
+            )
+        if report.outline_consistency < 70.0:
+            issues.append(
+                CriticIssue(
+                    issue_type="inconsistent_outline",
+                    layer="Outline",
+                    bbox=(0, 0, width, height),
+                    description="Outline has disconnected segments.",
+                    severity="medium",
+                    evidence=f"outline_consistency={report.outline_consistency}%",
+                    confidence=0.75,
                 )
             )
 

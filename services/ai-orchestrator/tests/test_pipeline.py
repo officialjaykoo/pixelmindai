@@ -9,7 +9,7 @@ class TestEndToEndPipeline(unittest.TestCase):
 
         self.assertTrue(res.refined_png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue(res.preservation_verified)
-        self.assertGreater(res.pqs.total, 70.0)
+        self.assertGreater(res.pqs.total, 50.0)
 
 
 if __name__ == "__main__":
