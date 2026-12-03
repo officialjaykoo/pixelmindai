@@ -146,14 +146,16 @@ describe('PixelEngine (P0)', () => {
     // No-op command (same pixel, same color) should not push to undoStack
     engine.execute(makeCmd('p2_noop', 'Main Body', 'set_pixel', { x: 1, y: 1, color: '#123456' }));
 
-    expect(engine.getActionHistory()).toHaveLength(4);
+    expect(engine.getAuditHistory()).toHaveLength(4);
+    expect(engine.getActionHistory()).toHaveLength(3); // p2_noop did not push to undoStack
     expect(engine.getDocument().palette).toContain('#123456FF');
 
     // Undo p1 -> palette should also revert
     expect(engine.undo()).toBe(true);
     expect(engine.getDocument().palette).not.toContain('#123456FF');
-    // Action history must still preserve all executed commands
-    expect(engine.getActionHistory()).toHaveLength(4);
+    // Audit history preserves all executed commands, while active actionHistory reflects current state
+    expect(engine.getAuditHistory()).toHaveLength(4);
+    expect(engine.getActionHistory()).toHaveLength(2);
 
     // Undo setLayerVisibility & addLayer
     expect(engine.undo()).toBe(true);
@@ -170,7 +172,34 @@ describe('PixelEngine (P0)', () => {
     // Lossless fromDocument
     const restored = PixelEngine.fromDocument(engine.getDocument(), engine.getActionHistory());
     expect(restored.getDocument()).toEqual(engine.getDocument());
-    expect(restored.getActionHistory()).toEqual(engine.getActionHistory());
+    expect(restored.getAuditHistory()).toEqual(engine.getActionHistory());
+  });
+
+  it('matches fromHistory(getActionHistory()) before and after Undo, Redo, and branch-overwrite', () => {
+    const engine = new PixelEngine({ id: 'p0_scenario' });
+    // 1. Create red pixel
+    engine.execute(makeCmd('c1', 'Main Body', 'set_pixel', { x: 3, y: 3, color: '#FF0000' }));
+    // 2. Undo
+    expect(engine.undo()).toBe(true);
+    // 3. Replay fromHistory
+    const afterUndo = PixelEngine.fromHistory(engine.getActionHistory(), { id: 'p0_scenario' });
+    // 4. Compare documents
+    expect(afterUndo.getDocument()).toEqual(engine.getDocument());
+
+    // 5. Redo
+    expect(engine.redo()).toBe(true);
+    // 6. Replay fromHistory again
+    const afterRedo = PixelEngine.fromHistory(engine.getActionHistory(), { id: 'p0_scenario' });
+    // 7. Compare documents
+    expect(afterRedo.getDocument()).toEqual(engine.getDocument());
+
+    // Undo then execute new command -> redoStack cleared
+    expect(engine.undo()).toBe(true);
+    expect(engine.canRedo()).toBe(true);
+    engine.execute(makeCmd('c2', 'Main Body', 'set_pixel', { x: 4, y: 4, color: '#0000FF' }));
+    expect(engine.canRedo()).toBe(false);
+    expect(engine.getAuditHistory()).toHaveLength(2);
+    expect(engine.getActionHistory()).toHaveLength(1);
   });
 
   it('replays add_layer, pixel ops, set_layer_visibility, and undo/redo identically via fromHistory', () => {

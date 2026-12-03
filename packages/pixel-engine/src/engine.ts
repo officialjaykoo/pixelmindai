@@ -75,7 +75,20 @@ export class PixelEngine {
     return structuredClone(this.doc);
   }
 
+  /**
+   * Returns active commands that reproduce the current document state (for fromHistory).
+   */
   getActionHistory(): PixelCommand[] {
+    return this.undoStack
+      .map((entry) => entry.command)
+      .filter((cmd): cmd is PixelCommand => cmd !== undefined)
+      .map((cmd) => structuredClone(cmd));
+  }
+
+  /**
+   * Returns full append-only audit log of all executed commands (including undone ones).
+   */
+  getAuditHistory(): PixelCommand[] {
     return structuredClone(this.actionLog);
   }
 

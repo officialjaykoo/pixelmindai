@@ -38,7 +38,10 @@ class OrchestratorHandler(BaseHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length).decode("utf-8")
                 data = json.loads(raw or "{}")
-                prompt = str(data.get("prompt", "64x64 orange cat"))
+                prompt = str(data.get("prompt", "")).strip()
+                if not prompt or len(prompt) > 500:
+                    self._send_json(400, {"error": "prompt must be 1..500 characters"})
+                    return
                 res = _PIPELINE.run(prompt)
                 frames = [res.refined_document]
                 lower_p = prompt.lower()

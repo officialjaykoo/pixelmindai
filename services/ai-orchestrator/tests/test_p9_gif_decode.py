@@ -66,19 +66,41 @@ class TestPillowGifDecoding(unittest.TestCase):
     def test_gif_quantization_decoding_up_to_1000_colors(self):
         for count in (16, 64, 254, 255, 256, 1000):
             cmds = []
+            expected = {}
             for i in range(count):
-                r, g, b = (i * 37) % 256, (i * 73) % 256, (i * 113) % 256
+                # 10x10x10 = 1000 strictly unique RGB colors
+                r = (i // 100) * 25
+                g = ((i // 10) % 10) * 25
+                b = (i % 10) * 25
+                x, y = i % 32, (i // 32) % 32
+                expected[(x, y)] = (r, g, b)
                 cmds.append({
                     "commandId": f"c_{i}",
                     "timestamp": "t",
                     "layer": "Main Body",
                     "action": "set_pixel",
-                    "params": {"x": i % 32, "y": (i // 32) % 32, "color": f"#{r:02X}{g:02X}{b:02X}"},
+                    "params": {"x": x, "y": y, "color": f"#{r:02X}{g:02X}{b:02X}"},
                 })
             gif_bytes = _render_gif_via_node([cmds], 32, 32)
             img = Image.open(io.BytesIO(gif_bytes))
             self.assertEqual(img.format, "GIF")
             self.assertEqual(img.size, (32, 32))
+
+            rgba = img.convert("RGBA")
+            errors = []
+            for (x, y), (er, eg, eb) in expected.items():
+                dr, dg, db, da = rgba.getpixel((x, y))
+                self.assertEqual(da, 255)
+                err = abs(dr - er) + abs(dg - eg) + abs(db - eb)
+                errors.append(err)
+
+            avg_err = sum(errors) / len(errors)
+            max_err = max(errors)
+            if count <= 255:
+                self.assertEqual(max_err, 0, f"Expected exact match for {count} colors")
+            else:
+                self.assertLess(avg_err, 100.0, f"High quantization error for {count} colors: avg={avg_err}")
+                print(f"[GIF {count} colors] avg_rgb_l1_error={avg_err:.2f}, max_rgb_l1_error={max_err}")
 
 
 if __name__ == "__main__":

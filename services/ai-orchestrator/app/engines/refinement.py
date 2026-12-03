@@ -5,7 +5,7 @@ from .critic import CriticIssue
 
 
 class PixelRefinementEngine:
-    """P2 Pixel Refinement: Targets only defective regions and verifies non-target preservation."""
+    """P2 Pixel Refinement: Targets only defective regions and verifies full document & non-target preservation."""
 
     def __init__(self, bridge: PixelEngineBridge | None = None) -> None:
         self.bridge = bridge or PixelEngineBridge()
@@ -44,19 +44,24 @@ class PixelRefinementEngine:
         after_doc: Dict[str, Any],
         target_bboxes: List[Tuple[str, Tuple[int, int, int, int]]],
     ) -> bool:
-        """Verify that pixels outside target_bboxes are 100% identical before and after refinement."""
-        if (
-            before_doc.get("width") != after_doc.get("width")
-            or before_doc.get("height") != after_doc.get("height")
-            or before_doc.get("background") != after_doc.get("background")
-            or before_doc.get("activeLayerId") != after_doc.get("activeLayerId")
-        ):
-            return False
+        """Verify that full document metadata, layer properties, and non-target pixels are 100% identical."""
+        for meta_key in ("id", "version", "width", "height", "background", "palette", "activeLayerId"):
+            if before_doc.get(meta_key) != after_doc.get(meta_key):
+                return False
 
         b_list = before_doc.get("layers", [])
         a_list = after_doc.get("layers", [])
         if len(b_list) != len(a_list):
             return False
+
+        # Resolve target_bboxes by layer id or layer name
+        name_to_id = {l.get("name"): l.get("id") for l in b_list}
+        target_set = set()
+        for layer_ref, (bx, by, bw, bh) in target_bboxes:
+            lid = name_to_id.get(layer_ref, layer_ref)
+            for dy in range(bh):
+                for dx in range(bw):
+                    target_set.add((lid, f"{bx + dx},{by + dy}"))
 
         for bl, al in zip(b_list, a_list):
             if (
@@ -67,22 +72,12 @@ class PixelRefinementEngine:
             ):
                 return False
 
-        target_set = set()
-        for layer_name, (bx, by, bw, bh) in target_bboxes:
-            for dy in range(bh):
-                for dx in range(bw):
-                    target_set.add((layer_name, f"{bx + dx},{by + dy}"))
-
-        before_layers = {l["name"]: l.get("pixels", {}) for l in before_doc.get("layers", [])}
-        after_layers = {l["name"]: l.get("pixels", {}) for l in after_doc.get("layers", [])}
-
-        all_layer_names = set(before_layers.keys()) | set(after_layers.keys())
-        for layer_name in all_layer_names:
-            b_pixels = before_layers.get(layer_name, {})
-            a_pixels = after_layers.get(layer_name, {})
+            lid = bl.get("id")
+            b_pixels = bl.get("pixels", {})
+            a_pixels = al.get("pixels", {})
             all_keys = set(b_pixels.keys()) | set(a_pixels.keys())
             for key in all_keys:
-                if (layer_name, key) in target_set:
+                if (lid, key) in target_set:
                     continue
                 if b_pixels.get(key) != a_pixels.get(key):
                     return False

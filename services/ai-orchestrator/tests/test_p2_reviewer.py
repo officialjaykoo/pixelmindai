@@ -87,6 +87,25 @@ class TestP2Reviewer(unittest.TestCase):
         fix_cmds = refiner.build_fix_commands(gap_issues)
         self.assertEqual(fix_cmds[0]["params"]["color"], "#334155FF")
 
+    def test_verify_preservation_rejects_metadata_or_layer_mutations(self):
+        import copy
+        bridge = PixelEngineBridge()
+        refiner = PixelRefinementEngine(bridge)
+        _, base_doc, _ = bridge.execute_commands([], doc_id="meta_test")
+
+        for field, bad_val in [("id", "tampered"), ("palette", ["#000000FF"]), ("activeLayerId", "other")]:
+            mutated = copy.deepcopy(base_doc)
+            mutated[field] = bad_val
+            self.assertFalse(refiner.verify_preservation(base_doc, mutated, []))
+
+        mutated_vis = copy.deepcopy(base_doc)
+        mutated_vis["layers"][0]["visible"] = False
+        self.assertFalse(refiner.verify_preservation(base_doc, mutated_vis, []))
+
+        mutated_op = copy.deepcopy(base_doc)
+        mutated_op["layers"][0]["opacity"] = 0.5
+        self.assertFalse(refiner.verify_preservation(base_doc, mutated_op, []))
+
 
 if __name__ == "__main__":
     unittest.main()

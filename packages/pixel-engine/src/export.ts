@@ -301,35 +301,37 @@ export function exportAnimatedGIF(frames: PixelEngine[], delayMs = 150): Uint8Ar
     bytes.push(0x80 | (tableBits - 1));
     for (const c of palette) bytes.push(c);
 
-    // Uncompressed LZW stream (minCodeSize = 8)
+    // Uncompressed LZW stream (minCodeSize = 8, 9-bit codes packed into <=255-byte sub-blocks)
     const minCodeSize = 8;
     bytes.push(minCodeSize);
     const clearCode = 1 << minCodeSize;
     const eoiCode = clearCode + 1;
-    const chunkSize = 120;
-    for (let i = 0; i < indices.length; i += chunkSize) {
-      const slice = indices.subarray(i, i + chunkSize);
-      // Simple 9-bit code packing: ClearCode + pixels (+ EOI on last)
-      const codes: number[] = [clearCode];
-      for (let j = 0; j < slice.length; j++) codes.push(slice[j]);
-      if (i + chunkSize >= indices.length) codes.push(eoiCode);
 
-      const packed: number[] = [];
-      let bitBuf = 0;
-      let bitCount = 0;
-      for (const code of codes) {
-        bitBuf |= code << bitCount;
-        bitCount += 9;
-        while (bitCount >= 8) {
-          packed.push(bitBuf & 0xff);
-          bitBuf >>>= 8;
-          bitCount -= 8;
-        }
+    const lzwBytes: number[] = [];
+    let bitBuf = 0;
+    let bitCount = 0;
+    const emitCode = (code: number) => {
+      bitBuf |= code << bitCount;
+      bitCount += 9;
+      while (bitCount >= 8) {
+        lzwBytes.push(bitBuf & 0xff);
+        bitBuf >>>= 8;
+        bitCount -= 8;
       }
-      if (bitCount > 0) packed.push(bitBuf & 0xff);
+    };
 
-      bytes.push(packed.length);
-      for (const p of packed) bytes.push(p);
+    emitCode(clearCode);
+    for (let i = 0; i < indices.length; i++) {
+      if (i > 0 && i % 120 === 0) emitCode(clearCode);
+      emitCode(indices[i]);
+    }
+    emitCode(eoiCode);
+    if (bitCount > 0) lzwBytes.push(bitBuf & 0xff);
+
+    for (let i = 0; i < lzwBytes.length; i += 255) {
+      const sub = lzwBytes.slice(i, i + 255);
+      bytes.push(sub.length);
+      for (const b of sub) bytes.push(b);
     }
     bytes.push(0x00); // Block terminator
   }
